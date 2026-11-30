@@ -83,6 +83,12 @@ purchases, "usually buy" suggestions, DeepSeek only where the local catalog
 can't help, and an MCP endpoint for Claude/ChatGPT. A self-contained module
 (`domains/grocery`, `grocery_*` tables): see `domains/grocery/README.md`.
 
+## G7 — Z1 room dictaphone backend (owner-approved 2026-11-30)
+The camper Z1 records the room, keeps the minutes around speech (editable, default 3 min) and
+stores audio + transcript on the phone. It sends only the speech parts to
+`/api/dictaphone/transcribe` (own device token, Whisper large-v3 on Groq's free tier, Lithuanian).
+No tables: see `domains/dictaphone/README.md`.
+
 ## Region and languages
 Spain and Portugal first. Local sources matter more than English ones:
 Spanish, Portuguese, Catalan, Galician and Basque Wikipedias, OSM tags with
