@@ -9,6 +9,7 @@ import { reviewsSchema } from "../domain/review";
 import { nodeSchema } from "../domain/profile";
 import { buildUseCaseTree } from "../domain/tree";
 import { agentFromToken } from "../infrastructure/auth";
+import { listUsers, mintAgentToken, mintLoginLink } from "../infrastructure/access";
 import { newCorrelationId } from "../infrastructure/events";
 import { indexArea } from "../infrastructure/osmIndex";
 import { loadPayload } from "../infrastructure/repo";
@@ -21,13 +22,14 @@ import { RunError } from "./guard";
 import { fetchImageForAgent, fetchPageForAgent, type AgentReply } from "./runFlow";
 import { getTravelState, setLocation, travelText } from "./travel";
 
-const INFO = { name: "mappal-agent", title: "MapPal place agent", version: "0.3.0" };
+const INFO = { name: "mappal-agent", title: "MapPal place agent", version: "0.4.0" };
 
 const INSTRUCTIONS = `MapPal checks places for a family living in a camper van in Spain and Portugal. You judge; the server does the free work (place index, rules, location) and counts what you cost.
 Flow: 1) ask the owner for their Claude weekly usage % (/usage); note the time. 2) get_travel_state — check the location hints; set_location if the owner says otherwise. 3) preview_briefs (free) — show it to the owner, WAIT for a yes. 4) get_briefs(owner_approved=true) — every brief at once: charter, output format, location, then per use case its rules, the known places (never return those) and the places to judge. If your call times out, the pull was still built: get_pull (no arguments) returns it. 5) submit_results per brief. 6) ask for /usage again; run the skill's usage.mjs --since <time>; finish_run with both. Tell the owner the cost line and the pull page.
 "More" in the same area = just call preview_briefs/get_briefs again: places already judged are excluded automatically.
 Discover mode (you name the places instead of judging a list): preview_discover (free) → owner yes → discover → search and check each place → submit_discoveries per use case → finish_run. Rules: get_rules, rule_history, update_rule (stored as a new version with your note; the owner can restore any version), restore_rule.
-The server stops you at caps ("CAP HIT"): stop, submit what you have, finish_run. Your verdicts are AI output and are shown as such.`;
+The server stops you at caps ("CAP HIT"): stop, submit what you have, finish_run. Your verdicts are AI output and are shown as such.
+Access: when the owner needs to log in, or a new app, agent or device needs access, make it yourself — issue_login_link (list_users for who) or issue_agent_token — and give the owner the clickable URL. Never tell the owner to paste tokens into Vercel or anywhere else.`;
 
 const runId = { type: "string", description: "Pull id (run_…) from get_briefs" };
 const where = {
@@ -81,6 +83,9 @@ const TOOLS: McpTool[] = [
     inputSchema: { type: "object", properties: { slug: { type: "string" }, body: { type: "string" }, config: z.toJSONSchema(nodeSchema, { io: "input" }) as Record<string, unknown>, title: { type: "string" }, note: { type: "string" } }, required: ["slug", "note"] },
   },
   { name: "restore_rule", title: "Restore a rule version", description: "Makes an earlier version current again (saved as a new version).", inputSchema: { type: "object", properties: { slug: { type: "string" }, version: { type: "number" } }, required: ["slug", "version"] } },
+  { name: "list_users", title: "Who can log in", description: "The family's login accounts (name, email). Use before issue_login_link when unsure who.", inputSchema: { type: "object", properties: {} }, annotations: { readOnlyHint: true } },
+  { name: "issue_login_link", title: "Make a login link", description: "Makes a single-use, 30-day sign-in link for a family account (by name or email; empty = the only account) and returns the clickable URL. Give the owner this URL. Never tell the owner to paste tokens anywhere.", inputSchema: { type: "object", properties: { who: { type: "string", description: "Name or email (list_users)" } } } },
+  { name: "issue_agent_token", title: "Make an agent token", description: "Makes a new revocable token for one agent, app or device (one per agent), shown once, plus the ready connector URL. Give the owner the URL; never ask them to set it up by hand.", inputSchema: { type: "object", properties: { name: { type: "string", description: "Who it's for, e.g. 'claude-voice', 'grocery-phone'" } }, required: ["name"] } },
 ];
 
 export interface AgentCtx {
@@ -181,6 +186,18 @@ export async function callAgentTool(name: string, args: Record<string, unknown>,
       case "update_rule": {
         const r = await saveRule(String(args.slug ?? ""), { body: typeof args.body === "string" ? args.body : undefined, config: args.config, title: typeof args.title === "string" ? args.title : undefined }, `agent:${ctx.agent}`, String(args.note ?? ""));
         return textResult(`Saved ${r.slug} v${r.version} · ${r.hash}. It applies from the next preview_briefs.`, { slug: r.slug, version: r.version, hash: r.hash });
+      }
+      case "list_users": {
+        const users = await listUsers();
+        return textResult(users.map((u) => `${u.name ?? "(no name)"} — ${u.email}`).join("\n") || "No users yet.", { users: users.map((u) => ({ name: u.name, email: u.email })) });
+      }
+      case "issue_login_link": {
+        const r = await mintLoginLink(typeof args.who === "string" ? args.who : undefined, ctx.baseUrl);
+        return textResult(`Login link for ${r.user} (single use, valid until ${r.expiresAt.slice(0, 10)}):\n${r.url}`, r);
+      }
+      case "issue_agent_token": {
+        const r = await mintAgentToken(String(args.name ?? ""), ctx.baseUrl);
+        return textResult(`Token for "${r.name}" (shown once, revoke on /agent/tokens):\n${r.token}\nConnector URL: ${r.mcpUrl}`, r);
       }
       case "restore_rule": {
         const r = await restoreRule(String(args.slug ?? ""), Number(args.version), `agent:${ctx.agent}`);
