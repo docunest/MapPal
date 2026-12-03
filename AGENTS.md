@@ -25,6 +25,9 @@ and follow it. Don't ask the owner to restate it. In short:
   issues, test, merge and deploy without asking.
 - **Personal-use security:** trusted devices, name-handle users with a
   switcher, a token per agent/MCP, no secrets in git, RLS on.
+- **Access:** Claude issues tokens and login links itself through the app
+  (MapPal connector: `issue_login_link`, `issue_agent_token`) and gives the
+  owner the clickable link. Never ask the owner to paste a token anywhere.
 - **Reporting:** results in simple words. Merge and deploy once refined and
   proven. Every build ends with ONE sentence: done or not, plus the clickable
   URL or APK version. Questions go first, never buried.
