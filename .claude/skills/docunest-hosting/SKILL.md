@@ -1,6 +1,6 @@
 ---
 name: docunest-hosting
-description: HARD RULES for every docunest project (github.com/docunest/*). Covers shared hosting, upkeep, devices, non-functional needs, security and how to report to the owner. All apps share one repo (docunest/monorepo), one Next.js app, one Vercel project (MapPal's), one Supabase Postgres and one set of keys. Each app is a DDD domain section that never mixes with another. Each device runs exactly one app. Daily security upkeep runs without asking. Work is merged and deployed without asking once refined. Every build ends with one sentence plus a link or version. Load it BEFORE any work in a docunest repo. Always load it for any app, feature, page, API, table, migration, env var, token, login, device/Android/iPhone/head-unit work, sync or real-time, build, deploy, merge, dependency or security update. Also load it when the owner names an app (MapPal, Grocery/Pirkiniai, Reelbox, Ponas, Dock, Camper, BatteryPro, heater).
+description: HARD RULES for every docunest project (github.com/docunest/*). Covers shared hosting, upkeep, devices, non-functional needs, security and how to report to the owner. All apps share one repo (docunest/monorepo), one Next.js app, one Vercel project (MapPal's), one Supabase Postgres and one set of keys. Each app is a DDD domain section that never mixes with another. Each device runs exactly one app. Daily security upkeep runs without asking. Work is merged and deployed without asking once refined. Every build ends with one sentence plus a link or version. Claude issues tokens and login links itself through the app and hands over the clickable link, never asking the owner to paste tokens. Load it BEFORE any work in a docunest repo. Always load it for any app, feature, page, API, table, migration, env var, token, login, device/Android/iPhone/head-unit work, sync or real-time, build, deploy, merge, dependency or security update. Also load it when the owner names an app (MapPal, Grocery/Pirkiniai, Reelbox, Ponas, Dock, Camper, BatteryPro, heater).
 ---
 
 # docunest: hard rules for every session
@@ -26,6 +26,11 @@ app unless the owner explicitly says otherwise for that app.
     release).
   - Failed: say what failed in the same sentence and what you're doing about
     it.
+- **Access is Claude's job, never the owner's.** Whenever the owner needs to
+  log in, or a new app, agent, device or integration needs a token, Claude
+  makes it itself through the app and gives the owner the **clickable link**
+  (login link, family link, connector URL) in the reply. Never tell the owner
+  to "go insert/paste a token" into Vercel, a device or a settings page. See §5.
 - **Merge permission is standing.** Once work is refined with the owner and
   proven (tests pass, it runs on the real deployment or device), merge it to
   the default branch and let it deploy. Don't ask "shall I merge?". Ask only
@@ -155,10 +160,26 @@ are **not** a public product. Match security to that:
   as they are.
 - **Agents/MCP:** each agent or integration gets its own token, so it can be
   revoked alone.
+- **Tokens and login links are issued through the app, by Claude** (owner
+  requirement, repeated many times; restated 2026-12-03):
+  - The **MapPal connector** (MCP, available in the owner's Claude sessions) has
+    `list_users`, `issue_login_link` (single-use 30-day sign-in link) and
+    `issue_agent_token` (revocable token + ready connector URL). Use them; the
+    REST twin is `POST /api/agent/v1/<tool>` with `Authorization: Bearer <agent token>`.
+  - Without the connector: `POST /api/admin/login-links` (header
+    `x-admin-secret`) or `POST /api/agent/tokens` from a logged-in browser.
+  - Every app that needs its own token or link (device key, family link,
+    grocery link, MCP) must have an issue route the connector can call, stored
+    as a SHA-256 hash in the app's table. New tokens go in the DB, **not** in
+    Vercel env vars, so no human step is needed.
+  - The reply ends with the clickable link. A reply that asks the owner to set
+    a token by hand is a failed task.
+  - The owner is only asked for a brand-new outside account or paid key that
+    no shared key covers.
 - **The only must-dos** (cheap, because several repos are **public**: MapPal,
   ANDROID-APPS, BatteryPro):
-  - Never commit secret values. Git holds only SHA-256 hashes; values live in
-    Vercel env or on the device.
+  - Never commit secret values. Git holds only SHA-256 hashes. Issued tokens
+    live hashed in the DB (above); existing env-var tokens stay where they are.
   - Every table gets `ENABLE ROW LEVEL SECURITY` with no policies, so the
     public Supabase API can't read it. The server's `DATABASE_URL` role
     bypasses RLS, so nothing else changes.
@@ -229,8 +250,10 @@ are **not** a public product. Match security to that:
 2. Register the `<app>` prefix if needed. Create the DDD folders (§3).
 3. Identity per §5, real-time and offline per §6, keys per §7.
 4. Prove it on real data and the real deployment/device. Merge. Deploy.
-5. Reply with the one-sentence result and link/version (§1).
-6. Not allowed: a new repo, Vercel project, DB, login system, framework, or a
+5. **Issue the access yourself** (§5): mint the login link or token through
+   the app and include the clickable link.
+6. Reply with the one-sentence result and link/version (§1).
+7. Not allowed: a new repo, Vercel project, DB, login system, framework, or a
    second app on a device.
 
 ## 9. Current state and migration (2026-11-20)
@@ -260,6 +283,8 @@ project.
   with RLS on.
 - No secret values in git.
 - Merged and deployed if refined and proven.
+- Any login or token the owner needs was issued by you, and its link is in
+  the reply. You did not ask the owner to paste a token anywhere.
 - The last line is one sentence: done or not, plus the link or version.
 - If you changed this skill: edit `docunest/claude` →
   `skills/docunest-hosting/SKILL.md` first, then copy it unchanged into every
