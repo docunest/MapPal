@@ -10,6 +10,8 @@ import { nodeSchema } from "../domain/profile";
 import { buildUseCaseTree } from "../domain/tree";
 import { agentFromToken } from "../infrastructure/auth";
 import { listUsers, mintAgentToken, mintLoginLink } from "../infrastructure/access";
+// The grocery list's published surface only (hard rules §3): its family links.
+import { createFamilyLink } from "@/domains/grocery";
 import { newCorrelationId } from "../infrastructure/events";
 import { indexArea } from "../infrastructure/osmIndex";
 import { loadPayload } from "../infrastructure/repo";
@@ -29,7 +31,7 @@ Flow: 1) ask the owner for their Claude weekly usage % (/usage); note the time. 
 "More" in the same area = just call preview_briefs/get_briefs again: places already judged are excluded automatically.
 Discover mode (you name the places instead of judging a list): preview_discover (free) → owner yes → discover → search and check each place → submit_discoveries per use case → finish_run. Rules: get_rules, rule_history, update_rule (stored as a new version with your note; the owner can restore any version), restore_rule.
 The server stops you at caps ("CAP HIT"): stop, submit what you have, finish_run. Your verdicts are AI output and are shown as such.
-Access: when the owner needs to log in, or a new app, agent or device needs access, make it yourself — issue_login_link (list_users for who) or issue_agent_token — and give the owner the clickable URL. Never tell the owner to paste tokens into Vercel or anywhere else.`;
+Access: for the grocery list use issue_grocery_link. When the owner needs to log in, or a new app, agent or device needs access, make it yourself — issue_login_link (list_users for who) or issue_agent_token — and give the owner the clickable URL. Never tell the owner to paste tokens into Vercel or anywhere else.`;
 
 const runId = { type: "string", description: "Pull id (run_…) from get_briefs" };
 const where = {
@@ -85,6 +87,7 @@ const TOOLS: McpTool[] = [
   { name: "restore_rule", title: "Restore a rule version", description: "Makes an earlier version current again (saved as a new version).", inputSchema: { type: "object", properties: { slug: { type: "string" }, version: { type: "number" } }, required: ["slug", "version"] } },
   { name: "list_users", title: "Who can log in", description: "The family's login accounts (name, email). Use before issue_login_link when unsure who.", inputSchema: { type: "object", properties: {} }, annotations: { readOnlyHint: true } },
   { name: "issue_login_link", title: "Make a login link", description: "Makes a single-use, 30-day sign-in link for a family account (by name or email; empty = the only account) and returns the clickable URL. Give the owner this URL. Never tell the owner to paste tokens anywhere.", inputSchema: { type: "object", properties: { who: { type: "string", description: "Name or email (list_users)" } } } },
+  { name: "issue_grocery_link", title: "Make a grocery list link", description: "Makes a new family link to the shared grocery list (/grocery?t=…, revocable in the grocery app) and returns the clickable URL. Give the owner this URL.", inputSchema: { type: "object", properties: { name: { type: "string", description: "Whose phone, e.g. 'owner iPhone'" } } } },
   { name: "issue_agent_token", title: "Make an agent token", description: "Makes a new revocable token for one agent, app or device (one per agent), shown once, plus the ready connector URL. Give the owner the URL; never ask them to set it up by hand.", inputSchema: { type: "object", properties: { name: { type: "string", description: "Who it's for, e.g. 'claude-voice', 'grocery-phone'" } }, required: ["name"] } },
 ];
 
@@ -194,6 +197,10 @@ export async function callAgentTool(name: string, args: Record<string, unknown>,
       case "issue_login_link": {
         const r = await mintLoginLink(typeof args.who === "string" ? args.who : undefined, ctx.baseUrl);
         return textResult(`Login link for ${r.user} (single use, valid until ${r.expiresAt.slice(0, 10)}):\n${r.url}`, r);
+      }
+      case "issue_grocery_link": {
+        const r = await createFamilyLink(typeof args.name === "string" ? args.name : undefined, `mappal-agent:${ctx.agent}`, ctx.baseUrl);
+        return textResult(`Grocery list link "${r.link.name}" (shown once; open it on the phone, then Add to Home Screen):\n${r.url}`, r);
       }
       case "issue_agent_token": {
         const r = await mintAgentToken(String(args.name ?? ""), ctx.baseUrl);
