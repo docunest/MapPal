@@ -33,7 +33,12 @@ export function memberFrom(req: Request): string | null {
 
 export class Unauthorized extends Error {}
 
-export function requireToken(req: Request): void {
-  if (!isFamilyToken(tokenFrom(req))) throw new Unauthorized("missing or wrong family token");
+/** Family access: the original family token or an issued, unrevoked family link. */
+export async function requireToken(req: Request): Promise<void> {
+  const token = tokenFrom(req);
+  if (isFamilyToken(token)) return;
+  // Lazy import: keeps this file free of the DB client for the pure isFamilyToken tests.
+  const { isIssuedFamilyLink } = await import("./familyLinks");
+  if (!(await isIssuedFamilyLink(token))) throw new Unauthorized("missing or wrong family token");
 }
 

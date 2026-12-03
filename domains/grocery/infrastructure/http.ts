@@ -14,7 +14,7 @@ export function api(fn: (ctx: Ctx) => Promise<unknown>) {
     // Always per request (MapPal runs with cacheComponents: never prerender these).
     await connection();
     try {
-      requireToken(req);
+      await requireToken(req);
       const out = await fn({ req, member: memberFrom(req) });
       return out instanceof Response ? out : Response.json(out, { headers: HEADERS });
     } catch (err) {

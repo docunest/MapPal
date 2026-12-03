@@ -24,6 +24,7 @@ export { editProduct } from "./application/editProduct";
 export { health } from "./application/health";
 export { aiStatus } from "./application/aiStatus";
 export { issueAgentToken, listAgentTokens, revokeAgentToken } from "./application/agentTokens";
+export { createFamilyLink, listFamilyLinks, originOf, revokeFamilyLink } from "./application/familyLinks";
 
 export type { EntryPatch, ProductPatch } from "./domain/types";
 export { App as GroceryApp } from "./ui/App";

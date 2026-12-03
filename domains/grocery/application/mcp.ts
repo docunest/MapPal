@@ -7,6 +7,7 @@
 import { serveMcp, textResult, type McpServerDef, type McpTool } from "@/lib/mcp/server";
 import { tokenFrom } from "../infrastructure/auth";
 import { agentFromToken } from "../infrastructure/agentTokens";
+import { createFamilyLink, listFamilyLinks, revokeFamilyLink } from "./familyLinks";
 import { addForAgent, finishForAgent, listForAgent, markForAgent, removeForAgent, searchCatalogForAgent, suggestForAgent } from "./agentActions";
 
 const SERVER = { name: "grocery-list", title: "Family grocery list (Pirkiniai)", version: "1.0.0" };
@@ -77,13 +78,33 @@ const TOOLS: McpTool[] = [
     inputSchema: { type: "object", properties: { query: { type: "string" } }, required: ["query"] },
     annotations: { readOnlyHint: true },
   },
+  {
+    name: "create_family_link",
+    title: "Create a family link",
+    description: "Make a new link that opens the grocery list on a phone (/grocery?t=…), e.g. when the owner lost theirs. Give it a name (whose phone). The full link is shown only now; it can be revoked later.",
+    inputSchema: { type: "object", properties: { name: { type: "string", description: "Whose device, e.g. 'owner iPhone'" } } },
+  },
+  {
+    name: "list_family_links",
+    title: "List family links",
+    description: "Issued family links (names, dates, revoked or not; no secrets).",
+    inputSchema: { type: "object", properties: {} },
+    annotations: { readOnlyHint: true },
+  },
+  {
+    name: "revoke_family_link",
+    title: "Revoke a family link",
+    description: "Stop a family link from working, by id (from list_family_links).",
+    inputSchema: { type: "object", properties: { id: { type: "string" } }, required: ["id"] },
+    annotations: { destructiveHint: true },
+  },
 ];
 
 type Json = Record<string, unknown>;
 
 const text = textResult;
 
-async function callTool(name: string, args: Json, agent: string) {
+async function callTool(name: string, args: Json, agent: string, origin: string) {
   const who = typeof args.who === "string" && args.who.trim() ? args.who.trim().slice(0, 40) : agent;
   switch (name) {
     case "get_list": {
@@ -135,14 +156,28 @@ async function callTool(name: string, args: Json, agent: string) {
       const r = await searchCatalogForAgent(String(args.query ?? ""));
       return text(r.products.map((p) => `- ${p.name}${p.nameEn ? ` / ${p.nameEn}` : ""} — ${p.section}${p.aliases.length ? ` (also: ${p.aliases.join(", ")})` : ""}`).join("\n") || "No match.", r);
     }
+    case "create_family_link": {
+      const r = await createFamilyLink(typeof args.name === "string" ? args.name : undefined, agent, origin);
+      return text(`Family link "${r.link.name}" (id ${r.link.id}):\n${r.url}\nShown only now. Open it on the phone, then Add to Home Screen.`, r);
+    }
+    case "list_family_links": {
+      const links = await listFamilyLinks();
+      return text(links.map((l) => `- ${l.name} {id:${l.id}} created ${l.createdAt} by ${l.createdBy ?? "?"}${l.revokedAt ? ` REVOKED ${l.revokedAt}` : ""}${l.lastUsedAt ? `, last used ${l.lastUsedAt}` : ""}`).join("\n") || "No issued links (only the original family link).", { links });
+    }
+    case "revoke_family_link": {
+      const l = await revokeFamilyLink(String(args.id ?? ""));
+      return text(l ? `Revoked "${l.name}".` : "No such link.", { link: l }, !l);
+    }
   }
   return text(`Unknown tool ${name}`, undefined, true);
 }
 
 
-const SERVER_DEF: McpServerDef<string> = { info: SERVER, instructions: INSTRUCTIONS, tools: TOOLS, call: callTool };
+const SERVER_DEF: Omit<McpServerDef<string>, "call"> = { info: SERVER, instructions: INSTRUCTIONS, tools: TOOLS };
 
 export async function mcpHandler(req: Request, pathToken?: string): Promise<Response> {
   // Agent tokens only (one per agent, revocable alone) — not the family token.
-  return serveMcp(req, SERVER_DEF, await agentFromToken(pathToken ?? tokenFrom(req)));
+  const origin = new URL(req.url).origin;
+  const def: McpServerDef<string> = { ...SERVER_DEF, call: (name, args, agent) => callTool(name, args, agent, origin) };
+  return serveMcp(req, def, await agentFromToken(pathToken ?? tokenFrom(req)));
 }

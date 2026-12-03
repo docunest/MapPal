@@ -8,6 +8,14 @@ from MapPal code except the shared Prisma client (`lib/db.ts`). See "Removing it
 
 **Open it:** `<MapPal URL>/grocery?t=<family token>` (the live URL and the token are not kept in the repo; ask the owner).
 
+**Lost the link? Make a new one.** Family links can be issued and revoked one by one
+(`grocery_family_link`, SHA-256 only, full URL shown once):
+- an assistant with its key: MCP tool `create_family_link` (also `list_family_links`,
+  `revoke_family_link`) or `POST /api/grocery/v1/family-links` `{ "name": "owner iPhone" }`
+  with `Authorization: Bearer <agent key>` → `{ url, link }`;
+- from the app (family token): `GET/POST /api/grocery/family-links`, `DELETE /api/grocery/family-links/<id>`.
+The original fixed family token keeps working.
+
 ## What it does
 
 | Job | How |

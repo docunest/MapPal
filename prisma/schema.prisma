@@ -981,6 +981,20 @@ model GroceryAgentToken {
   @@map("grocery_agent_token")
 }
 
+// Family links for the grocery list (/grocery?t=<token>): issued by an assistant
+// key or from the app, revocable one by one. SHA-256 only; the token is shown once.
+model GroceryFamilyLink {
+  id         String    @id @default(cuid())
+  name       String
+  tokenHash  String    @unique @map("token_hash")
+  createdAt  DateTime  @default(now()) @map("created_at")
+  createdBy  String?   @map("created_by")
+  lastUsedAt DateTime? @map("last_used_at")
+  revokedAt  DateTime? @map("revoked_at")
+
+  @@map("grocery_family_link")
+}
+
 // Reading game (Lithuanian, Ponas tablet): one row per answer. Written by the game
 // through /api/reading/attempts, read by the parent summary and later the analysis agent.
 model ReadingAttempt {
