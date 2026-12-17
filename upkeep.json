@@ -1,1 +1,1 @@
-{"lastAudit": "2026-12-15T02:24:15Z", "result": "cross-spawn critical fixed (7.1.2); npm audit 0; 198 tests, tsc, lint ok"}
+{"lastAudit": "2026-12-17T20:48:35Z", "result": "semver 7.7.4 (moderate ReDoS) via npm audit fix; npm audit 0; 198 tests, tsc, lint ok"}
