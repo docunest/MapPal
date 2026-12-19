@@ -1,1 +1,1 @@
-{"lastAudit": "2026-12-17T20:48:35Z", "result": "semver 7.7.4 (moderate ReDoS) via npm audit fix; npm audit 0; 198 tests, tsc, lint ok"}
+{"lastAudit": "2026-12-19T10:30:12Z", "result": "npm audit 0 (prod and dev); ponas domain added: 4 new tests pass, Vercel build ok"}
