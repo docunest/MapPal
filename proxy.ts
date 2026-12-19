@@ -32,6 +32,10 @@ export default auth((req) => {
     req.nextUrl.pathname === "/api/reading/content" || req.nextUrl.pathname.startsWith("/api/reading/media/") ||
     req.nextUrl.pathname.startsWith("/reading-seed/");   // static seed files the server reads on first start
 
+  // Ponas kid tablet (domains/ponas): the games post their learning log and read the learning plan;
+  // health is public. Stats and changing the plan check the MapPal login in the route.
+  const isPonas = req.nextUrl.pathname.startsWith("/api/ponas/");
+
   // Z1 dictaphone (domains/dictaphone/infrastructure/auth.ts): own device token, checked by the route; health is public.
   const isDictaphone = req.nextUrl.pathname.startsWith("/api/dictaphone/");
 
@@ -41,7 +45,7 @@ export default auth((req) => {
   // Family position for the kid tablet's mock GPS (lib/position.ts): own token, checked by the route.
   const isPosition = req.nextUrl.pathname === "/api/position";
 
-  if (isAuthApi || isAdminApi || isMagicLogin || isHealth || isDockApi || isCamper || isPosition ||isCarPage || isGrocery || isReading || isDictaphone || isAgentMcp || isLoginPage) return NextResponse.next();
+  if (isAuthApi || isAdminApi || isMagicLogin || isHealth || isDockApi || isCamper || isPosition ||isCarPage || isGrocery || isReading || isPonas || isDictaphone || isAgentMcp || isLoginPage) return NextResponse.next();
 
   if (!isLoggedIn) {
     const loginUrl = new URL("/login", req.nextUrl.origin);

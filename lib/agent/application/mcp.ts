@@ -12,6 +12,7 @@ import { agentFromToken } from "../infrastructure/auth";
 import { listUsers, mintAgentToken, mintLoginLink } from "../infrastructure/access";
 // The grocery list's published surface only (hard rules §3): its family links.
 import { createFamilyLink } from "@/domains/grocery";
+import { currentPlan, learningReport, setPlan } from "@/domains/ponas";
 import { newCorrelationId } from "../infrastructure/events";
 import { indexArea } from "../infrastructure/osmIndex";
 import { loadPayload } from "../infrastructure/repo";
@@ -88,6 +89,8 @@ const TOOLS: McpTool[] = [
   { name: "list_users", title: "Who can log in", description: "The family's login accounts (name, email). Use before issue_login_link when unsure who.", inputSchema: { type: "object", properties: {} }, annotations: { readOnlyHint: true } },
   { name: "issue_login_link", title: "Make a login link", description: "Makes a single-use, 30-day sign-in link for a family account (by name or email; empty = the only account) and returns the clickable URL. Give the owner this URL. Never tell the owner to paste tokens anywhere.", inputSchema: { type: "object", properties: { who: { type: "string", description: "Name or email (list_users)" } } } },
   { name: "issue_grocery_link", title: "Make a grocery list link", description: "Makes a new family link to the shared grocery list (/grocery?t=…, revocable in the grocery app) and returns the clickable URL. Give the owner this URL.", inputSchema: { type: "object", properties: { name: { type: "string", description: "Whose phone, e.g. 'owner iPhone'" } } } },
+  { name: "learning_report", title: "Kid tablet: learning log", description: "Ponas kid tablet (sdk/ponas.js): per learning game the answers, first-try rate, bad apples, suns earned, active minutes, how often the time cap held suns back, and a verdict (too easy / too hard / guessing / ok); per mode, level, font and item the same. Plus suns spent on fun games. Use it to calibrate difficulty and scoring.", inputSchema: { type: "object", properties: { days: { type: "number", description: "Look back this many days (default 7, max 90)" }, game: { type: "string", description: "One game id, e.g. raidziu-rubai" } } }, annotations: { readOnlyHint: true } },
+  { name: "learning_plan", title: "Kid tablet: learning plan", description: "The parent's learning plan for the Ponas tablet. Without plan: shows it. With plan (owner's words only): replaces it. plan = { focus: [{ game, mode?, mult (1-3, sun bonus), note? }], note?, cfg?: { playSec (play per sun, default 120), learnSec (min. learning per sun, 120), perSun (pluses per sun, 6), dayMax (20), start (3), enforce (true) } }. Focus lessons fill the sun mult× faster and their time cap is mult× looser. The tablet picks it up when online.", inputSchema: { type: "object", properties: { plan: { type: "object" } } } },
   { name: "issue_agent_token", title: "Make an agent token", description: "Makes a new revocable token for one agent, app or device (one per agent), shown once, plus the ready connector URL. Give the owner the URL; never ask them to set it up by hand.", inputSchema: { type: "object", properties: { name: { type: "string", description: "Who it's for, e.g. 'claude-voice', 'grocery-phone'" } }, required: ["name"] } },
 ];
 
@@ -201,6 +204,17 @@ export async function callAgentTool(name: string, args: Record<string, unknown>,
       case "issue_grocery_link": {
         const r = await createFamilyLink(typeof args.name === "string" ? args.name : undefined, `mappal-agent:${ctx.agent}`, ctx.baseUrl);
         return textResult(`Grocery list link "${r.link.name}" (shown once; open it on the phone, then Add to Home Screen):\n${r.url}`, r);
+      }
+      case "learning_report": {
+        return textResult(await learningReport(Number(args.days) || 7, typeof args.game === "string" ? args.game : undefined));
+      }
+      case "learning_plan": {
+        if (args.plan !== undefined) {
+          const p = await setPlan(args.plan, `agent:${ctx.agent}`);
+          return textResult(`Learning plan saved (the tablet picks it up when online):\n${JSON.stringify(p, null, 1)}`, p);
+        }
+        const c = await currentPlan();
+        return textResult(`Learning plan (${c.updatedAt ? `changed ${c.updatedAt.toISOString().slice(0, 16)} by ${c.updatedBy}` : "not set yet"}):\n${JSON.stringify(c.plan, null, 1)}`, c.plan);
       }
       case "issue_agent_token": {
         const r = await mintAgentToken(String(args.name ?? ""), ctx.baseUrl);

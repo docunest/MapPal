@@ -1084,3 +1084,30 @@ model ReadingMedia {
   @@map("reading_media")
 }
 
+
+// Ponas kid tablet (domains/ponas): every answer, sun earned and spent (sdk/ponas.js).
+model PonasEvent {
+  id        String    @id
+  sid       String
+  device    String
+  app       String
+  game      String
+  type      String
+  clientAt  DateTime? @map("client_at")
+  data      Json
+  createdAt DateTime  @default(now()) @map("created_at")
+
+  @@index([createdAt])
+  @@index([game, createdAt])
+  @@map("ponas_event")
+}
+
+// The parent's learning plan (one row, id "family"): focus lessons with a sun bonus, settings.
+model PonasPlan {
+  id        String   @id
+  plan      Json
+  updatedBy String?  @map("updated_by")
+  updatedAt DateTime @updatedAt @map("updated_at")
+
+  @@map("ponas_plan")
+}
