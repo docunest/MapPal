@@ -5,7 +5,7 @@
 import { distanceMeters, type LatLng } from "../geo";
 import { searchPlace, reversePlace } from "../nominatim";
 import { elementLatLng, overpassQuery } from "../overpass";
-import { googlePreviewPath, isShortLink, pageHints, parseGooglePreview, parseMapUrl, splitSharedText, unwrapConsent, coordsFromText, type ParsedLink } from "./parse";
+import { googlePreviewPath, isShortLink, pageHints, parseGooglePreview, parseMapUrl, splitSharedText, unwrapConsent, coordsFromText, youTubeLink, type ParsedLink } from "./parse";
 
 export type LocatedBy = "link" | "search" | "gps" | "none";
 
@@ -82,6 +82,19 @@ export async function resolveShared(input: { text?: string; url?: string; title?
     return { title: input.title ?? hint ?? formatPoint(plainPoint), point: plainPoint, locatedBy: "link" };
   }
 
+  // A YouTube video or playlist: something to play in the car, never geocoded (its title would
+  // pin some random place). Named from YouTube's own oEmbed when there's no title.
+  const yt = url ? youTubeLink(url) : undefined;
+  if (url && yt) {
+    const named = input.title?.trim() || (await youTubeTitle(yt.watchUrl)) || hint;
+    return {
+      title: named || (yt.kind === "playlist" ? "YouTube playlist" : "YouTube video"),
+      sourceUrl: url,
+      resolvedUrl: yt.watchUrl !== url ? yt.watchUrl : undefined,
+      locatedBy: "none",
+    };
+  }
+
   let resolvedUrl = url;
   let page: (ParsedLink & { address?: string }) | undefined;
   if (url && isShortLink(url)) ({ url: resolvedUrl, page } = await expandUrl(url));
@@ -117,6 +130,19 @@ export async function resolveShared(input: { text?: string; url?: string; title?
     locatedBy,
     address,
   };
+}
+
+/** "Song · Channel" from YouTube's oEmbed (no key); undefined when it can't say. */
+async function youTubeTitle(watchUrl: string): Promise<string | undefined> {
+  try {
+    const desktop = watchUrl.replace("://m.youtube.com/", "://www.youtube.com/");
+    const res = await fetch(`https://www.youtube.com/oembed?format=json&url=${encodeURIComponent(desktop)}`, { signal: AbortSignal.timeout(5000) });
+    if (!res.ok) return undefined;
+    const o = (await res.json()) as { title?: string; author_name?: string };
+    return o.title ? (o.author_name ? `${o.title} · ${o.author_name}` : o.title) : undefined;
+  } catch {
+    return undefined;
+  }
 }
 
 export function formatPoint({ lat, lng }: LatLng): string {

@@ -2,7 +2,7 @@
 // Apple Maps) for real Iberian places → the destination the car drives to.
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { googlePreviewPath, pageHints, parseGooglePreview, parseMapUrl, splitSharedText, isShortLink, unwrapConsent } from "../lib/dock/parse";
+import { googlePreviewPath, pageHints, parseGooglePreview, parseMapUrl, splitSharedText, isShortLink, unwrapConsent, youTubeLink } from "../lib/dock/parse";
 import { readFileSync } from "node:fs";
 import path from "node:path";
 import { isDockToken, tokenFrom, DEFAULT_DOCK_TOKEN } from "../lib/dock/auth";
@@ -176,4 +176,19 @@ test("inbox accepts what iPhone Shortcuts / Android share apps actually send", (
   // Unknown key names: every string value is searched for a link.
   assert.deepEqual(normalizeInbox({ whatever: { deep: ["Hola", "https://maps.app.goo.gl/y"] } }), { text: "Hola\nhttps://maps.app.goo.gl/y" });
   assert.deepEqual(normalizeInbox(null), {});
+});
+
+test("YouTube links sent to the car: video, playlist, youtu.be, shorts; not places", () => {
+  assert.deepEqual(youTubeLink("https://youtu.be/dQw4w9WgXcQ?si=abc&t=42"), {
+    kind: "video", id: "dQw4w9WgXcQ", list: undefined, watchUrl: "https://m.youtube.com/watch?v=dQw4w9WgXcQ&t=42",
+  });
+  assert.equal(youTubeLink("https://www.youtube.com/watch?v=dQw4w9WgXcQ&list=PL1234567890")?.watchUrl,
+    "https://m.youtube.com/watch?v=dQw4w9WgXcQ&list=PL1234567890");
+  assert.deepEqual(youTubeLink("https://youtube.com/playlist?list=PLabcdefGHIJ&si=x"), {
+    kind: "playlist", id: undefined, list: "PLabcdefGHIJ", watchUrl: "https://m.youtube.com/playlist?list=PLabcdefGHIJ",
+  });
+  assert.equal(youTubeLink("https://m.youtube.com/shorts/abcDEF12345")?.id, "abcDEF12345");
+  assert.equal(youTubeLink("https://music.youtube.com/watch?v=dQw4w9WgXcQ")?.kind, "video");
+  assert.equal(youTubeLink("https://www.youtube.com/@somechannel"), undefined);
+  assert.equal(youTubeLink("https://maps.app.goo.gl/AbCdEf12345"), undefined);
 });

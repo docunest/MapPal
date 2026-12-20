@@ -308,3 +308,40 @@ export function pageHints(html: string): ParsedLink {
   if (isGoogleDefaultCenter(out.point)) out.point = undefined;
   return out;
 }
+
+/**
+ * A YouTube link sent to the car (video, playlist, short, youtu.be, music.youtube): not a place.
+ * The car plays it in its Video browser; `watchUrl` is the mobile site (no app needed), keeping the
+ * playlist and start time.
+ */
+export interface YouTubeLink { kind: "video" | "playlist"; id?: string; list?: string; watchUrl: string }
+
+export function youTubeLink(url: string): YouTubeLink | undefined {
+  let u: URL;
+  try { u = new URL(url); } catch { return undefined; }
+  const host = u.hostname.replace(/^(www|m|music)\./, "");
+  let id: string | undefined;
+  if (host === "youtu.be") id = u.pathname.slice(1).split("/")[0];
+  else if (host === "youtube.com" || host === "youtube-nocookie.com") {
+    if (u.pathname === "/watch") id = u.searchParams.get("v") ?? undefined;
+    else {
+      const m = u.pathname.match(/^\/(?:shorts|live|embed|v)\/([\w-]{6,})/);
+      if (m) id = m[1];
+      else if (u.pathname !== "/playlist") return undefined;
+    }
+  } else return undefined;
+  if (id && !/^[\w-]{6,}$/.test(id)) id = undefined;
+  const list = u.searchParams.get("list") ?? undefined;
+  if (!id && !list) return undefined;
+  const t = u.searchParams.get("t") ?? u.searchParams.get("start");
+  const q = new URLSearchParams();
+  if (id) q.set("v", id);
+  if (list) q.set("list", list);
+  if (id && t) q.set("t", t);
+  return {
+    kind: id ? "video" : "playlist",
+    id,
+    list,
+    watchUrl: `https://m.youtube.com/${id ? "watch" : "playlist"}?${q.toString()}`,
+  };
+}
