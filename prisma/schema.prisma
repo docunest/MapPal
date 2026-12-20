@@ -1119,3 +1119,23 @@ model PonasPlan {
 
   @@map("ponas_plan")
 }
+
+// Remote debugging of the head unit (lib/dock/debug.ts): Claude or the owner queues a shell command
+// (agent token or MapPal login — never the dock token, which is public), Dock fetches it with the
+// dock token, runs it as root and posts the output (or a screenshot as JPEG base64) back.
+model DockDebugCmd {
+  id        String    @id @default(cuid())
+  createdAt DateTime  @default(now())
+  by        String
+  cmd       String
+  status    String    @default("pending") // pending | taken | done | expired
+  takenAt   DateTime?
+  doneAt    DateTime?
+  ok        Boolean?
+  output    String?
+  image     String? // JPEG, base64 (#screenshot)
+  device    String?
+
+  @@index([status, createdAt])
+  @@map("mappal_dock_debug")
+}
