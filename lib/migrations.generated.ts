@@ -119,5 +119,9 @@ export const MIGRATIONS: ReadonlyArray<{ name: string; sql: string }> = [
   {
     "name": "20261219120000_ponas_event",
     "sql": "-- Ponas kid tablet (domains/ponas): learning log and the parent's learning plan.\nCREATE TABLE \"ponas_event\" (\n    \"id\" TEXT NOT NULL,\n    \"sid\" TEXT NOT NULL,\n    \"device\" TEXT NOT NULL,\n    \"app\" TEXT NOT NULL,\n    \"game\" TEXT NOT NULL,\n    \"type\" TEXT NOT NULL,\n    \"client_at\" TIMESTAMP(3),\n    \"data\" JSONB NOT NULL,\n    \"created_at\" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,\n    CONSTRAINT \"ponas_event_pkey\" PRIMARY KEY (\"id\")\n);\nCREATE INDEX \"ponas_event_created_at_idx\" ON \"ponas_event\"(\"created_at\");\nCREATE INDEX \"ponas_event_game_created_at_idx\" ON \"ponas_event\"(\"game\", \"created_at\");\n\nCREATE TABLE \"ponas_plan\" (\n    \"id\" TEXT NOT NULL,\n    \"plan\" JSONB NOT NULL,\n    \"updated_by\" TEXT,\n    \"updated_at\" TIMESTAMP(3) NOT NULL,\n    CONSTRAINT \"ponas_plan_pkey\" PRIMARY KEY (\"id\")\n);\n\n-- Hard rule: RLS on, no policies. The public Supabase API cannot read them; the server role bypasses RLS.\nALTER TABLE \"ponas_event\" ENABLE ROW LEVEL SECURITY;\nALTER TABLE \"ponas_plan\" ENABLE ROW LEVEL SECURITY;\n"
+  },
+  {
+    "name": "20261220100000_dock_radio",
+    "sql": "-- Car home's radio taste per device (favourites, blocked stations/kinds, learned scores), synced by\n-- the head unit so it survives a reinstall. Last write wins by the device's own updatedAt.\nCREATE TABLE \"mappal_dock_radio\" (\n    \"device\" TEXT NOT NULL,\n    \"data\" JSONB NOT NULL,\n    \"updatedAt\" TIMESTAMP(3) NOT NULL,\n    CONSTRAINT \"mappal_dock_radio_pkey\" PRIMARY KEY (\"device\")\n);\n\n-- Hard rule: RLS on, no policies. The public Supabase API cannot read it; the server role bypasses RLS.\nALTER TABLE \"mappal_dock_radio\" ENABLE ROW LEVEL SECURITY;\n"
   }
 ];

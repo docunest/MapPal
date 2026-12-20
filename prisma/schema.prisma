@@ -577,6 +577,14 @@ model DockLog {
   @@map("mappal_dock_log")
 }
 
+// Car home's radio taste per device (app/api/dock/radio): favourites, blocks, learned scores.
+model DockRadio {
+  device    String   @id
+  data      Json
+  updatedAt DateTime
+  @@map("mappal_dock_radio")
+}
+
 // --- Hybrid agent, Phase 0 cost test (docs/PLAN.md → "Hybrid agent backend —
 // Phase 0", code in lib/agent/). An outside agent (Claude Code with the MCP
 // connector) checks places the server pre-filtered; every run logs what it
