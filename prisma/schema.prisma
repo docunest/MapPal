@@ -1139,3 +1139,17 @@ model DockDebugCmd {
   @@index([status, createdAt])
   @@map("mappal_dock_debug")
 }
+
+// The car's drive history (Car home's travel map): one row per device and day, or per imported trip
+// ("fp:Camper 2024" from FindPenguins). poly = Google encoded polylines (precision 5), one per
+// segment, separated by spaces. Lets the history survive a reinstall of Car home (lib/dock/drives.ts).
+model DockDrive {
+  device    String
+  day       String
+  poly      String
+  points    Int
+  updatedAt DateTime
+
+  @@id([device, day])
+  @@map("mappal_dock_drive")
+}

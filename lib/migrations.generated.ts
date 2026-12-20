@@ -127,5 +127,9 @@ export const MIGRATIONS: ReadonlyArray<{ name: string; sql: string }> = [
   {
     "name": "20261220120000_dock_debug",
     "sql": "-- Remote debugging of the head unit: queued root shell commands and their output (lib/dock/debug.ts).\nCREATE TABLE \"mappal_dock_debug\" (\n    \"id\" TEXT NOT NULL,\n    \"createdAt\" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,\n    \"by\" TEXT NOT NULL,\n    \"cmd\" TEXT NOT NULL,\n    \"status\" TEXT NOT NULL DEFAULT 'pending',\n    \"takenAt\" TIMESTAMP(3),\n    \"doneAt\" TIMESTAMP(3),\n    \"ok\" BOOLEAN,\n    \"output\" TEXT,\n    \"image\" TEXT,\n    \"device\" TEXT,\n    CONSTRAINT \"mappal_dock_debug_pkey\" PRIMARY KEY (\"id\")\n);\nCREATE INDEX \"mappal_dock_debug_status_createdAt_idx\" ON \"mappal_dock_debug\"(\"status\", \"createdAt\");\n\n-- Hard rule: RLS on, no policies. The public Supabase API cannot read it; the server role bypasses RLS.\nALTER TABLE \"mappal_dock_debug\" ENABLE ROW LEVEL SECURITY;\n"
+  },
+  {
+    "name": "20261220140000_dock_drive",
+    "sql": "-- Car home's drive history per device and day (or imported trip), as encoded polylines (lib/dock/drives.ts).\nCREATE TABLE \"mappal_dock_drive\" (\n    \"device\" TEXT NOT NULL,\n    \"day\" TEXT NOT NULL,\n    \"poly\" TEXT NOT NULL,\n    \"points\" INTEGER NOT NULL,\n    \"updatedAt\" TIMESTAMP(3) NOT NULL,\n    CONSTRAINT \"mappal_dock_drive_pkey\" PRIMARY KEY (\"device\",\"day\")\n);\n\n-- Hard rule: RLS on, no policies. The public Supabase API cannot read it; the server role bypasses RLS.\nALTER TABLE \"mappal_dock_drive\" ENABLE ROW LEVEL SECURITY;\n"
   }
 ];
