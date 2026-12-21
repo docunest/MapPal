@@ -5,7 +5,7 @@ import { describeDbError } from "@/lib/dbErrors";
 import { dockCaller } from "@/lib/dock/auth";
 import { dockItemJson } from "@/lib/dock/items";
 import { nameForPoint } from "@/lib/dock/resolve";
-import { backfillSome, classifyLater, rulesFor } from "@/lib/dock/classify";
+import { backfillSome, classifyLater, relocateSome, rulesFor } from "@/lib/dock/classify";
 
 // Long-poll settings, controlled here (not in the APK): how long a request
 // may wait for news, how often it checks the DB meanwhile, and how long the
@@ -52,6 +52,7 @@ export async function GET(req: Request) {
       if (items.length || Date.now() + cfg.checkMs > deadline || req.signal.aborted) {
         // Places stored before categories (or whose OSM lookup didn't finish): a few per poll, after answering.
         if (items.some((i) => !i.categorySource) || !since) await backfillSome().catch(() => undefined);
+        await relocateSome().catch(() => undefined); // places that never got a location: one more try each
         // Deletions: the head unit drops ids it no longer sees in a full sync.
         return NextResponse.json({
           now: now.toISOString(),

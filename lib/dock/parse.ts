@@ -150,6 +150,9 @@ function parseGoogle(u: URL): ParsedLink {
     }
   }
 
+  // Directions shared from the app: "…&daddr=Name, Town&geocode=<start>;<destination>" — the exact spots, packed.
+  if (!out.point && destParam) out.point = geocodePoint(u.searchParams.get("geocode"));
+
   // ?q=lat,lng  ?q=Name, Town  ?query=  ?ll=  ?center=
   for (const key of ["q", "query", "ll", "sll", "center"]) {
     const v = u.searchParams.get(key);
@@ -174,9 +177,54 @@ function parseGoogle(u: URL): ParsedLink {
     if (at) out.point = pt(at[1], at[2]);
   }
 
-  if (!out.title && out.query && !out.point) out.title = out.query.split(",")[0];
+  if (!out.title && out.query) out.title = out.query.split(",")[0];
   if (!out.query && !out.point && out.title) out.query = out.title;
   return out;
+}
+
+/**
+ * The destination in a Google directions link's geocode= parameter: one part per stop, each
+ * base64url of 0x15 <lat·1e6 int32> 0x1D <lng·1e6 int32> …. One part only = the start, not where we go.
+ */
+export function geocodePoint(geocode: string | null | undefined): LatLng | undefined {
+  const parts = (geocode ?? "").split(";");
+  if (parts.length < 2) return undefined;
+  const b = Buffer.from(parts.at(-1)!, "base64url");
+  if (b.length < 10 || b[0] !== 0x15 || b[5] !== 0x1d) return undefined;
+  const p = { lat: b.readInt32LE(1) / 1e6, lng: b.readInt32LE(6) / 1e6 };
+  return Math.abs(p.lat) <= 90 && Math.abs(p.lng) <= 180 && (p.lat !== 0 || p.lng !== 0) ? p : undefined;
+}
+
+/**
+ * Roughly where a Google place is, from the first half of its feature id (ftid=0x<cell>:0x<id>): an S2 cell.
+ * On the owner's 77 located places: half within 1.3 km, 95 % within 7 km, three far off (a business that
+ * moved keeps its old cell) — so only together with a check against the address (resolve.ts).
+ */
+export function ftidPoint(url: string | null | undefined): LatLng | undefined {
+  const hex = (url ?? "").match(/[?&!]?(?:ftid=|1s)(0x[0-9a-f]{12,16})(?::|%3a)0x/i)?.[1];
+  if (!hex) return undefined;
+  const cell = BigInt(hex);
+  if (cell >> BigInt(61) > BigInt(5) || (cell & BigInt(1)) === BigInt(0)) return undefined; // not a leaf cell
+  // S2's Hilbert curve: two bits per level → which quarter, and how the curve is turned inside it.
+  const QUARTER = [[0, 1, 3, 2], [0, 2, 3, 1], [3, 2, 0, 1], [3, 1, 0, 2]];
+  const TURN = [1, 0, 0, 3];
+  const face = Number(cell >> BigInt(61));
+  let turn = face & 1, i = 0, j = 0;
+  for (let k = 0; k < 30; k++) {
+    const pos = Number((cell >> BigInt(59 - 2 * k)) & BigInt(3));
+    const q = QUARTER[turn][pos];
+    i = i * 2 + (q >> 1);
+    j = j * 2 + (q & 1);
+    turn ^= TURN[pos];
+  }
+  const uv = (n: number) => {
+    const s = (n + 0.5) / 2 ** 30;
+    return s >= 0.5 ? (4 * s * s - 1) / 3 : (1 - 4 * (1 - s) * (1 - s)) / 3;
+  };
+  const u = uv(i), v = uv(j);
+  const [x, y, z] = [[1, u, v], [-u, 1, v], [-u, -v, 1], [-1, -v, -u], [v, -1, -u], [v, u, -1]][face];
+  const deg = 180 / Math.PI;
+  return { lat: Math.atan2(z, Math.hypot(x, y)) * deg, lng: Math.atan2(y, x) * deg };
 }
 
 function parseWaze(u: URL): ParsedLink {

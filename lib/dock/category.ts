@@ -64,7 +64,12 @@ const RULES: Array<[Category, RegExp]> = [
         "area de autocaravanas|area autocaravanas|area de servicio de autocaravanas|area ac|parque de autocaravanas|autocaravanas|autocaravana|" +
         "area de caravanas|camper area|camperpark|camper park|motorhome area|aire de camping car|aire camping car|aire de services|" +
         "camping car park|campingplatz|campingpark|wohnmobilstellplatz|stellplatz|wohnmobilpark|area sosta camper|area sosta|campeggio|agricampeggio|" +
-        "acampada|area de acampada|zona de acampada|parc de campismo|parque de campismo rural",
+        "acampada|area de acampada|zona de acampada|parc de campismo|parque de campismo rural|" +
+        // Brands that leave "camping" out of the name (owner, 2026-12-22: "TAIGA Puerto Santa María").
+        "taiga|kampaoh|wecamp|we camp|huttopia|yelloh village|yelloh|homair|capfun|siblu|sandaya|campeole|tohapi|eurocamp|alannia|" +
+        "marjal costa blanca|marjal guardamar|turiscampo|zmar|ohai nazare|ohai|eurcamping|flower campings|kawan village|vacanceselect|" +
+        "roan camping|sunelia|les castels|ecocamping|camperstop|camper stop|camperplaats|motorhome park|parking autocaravanas|" +
+        "parking de autocaravanas|parking caravanas|area camper",
     ),
   ],
   [
@@ -104,6 +109,7 @@ const RULES: Array<[Category, RegExp]> = [
     rx(
       "shopping|centro comercial|mall|outlet|fashion outlet|retail park|parque comercial|galerias|galeria comercial|mercado de abastos|feira|" +
         "ikea|leroy merlin|fnac|decathlon|worten|primark|el corte ingles|media markt|mediamarkt|bricomart|bricodepot|brico depot|aki|maxmat|" +
+        "bricomarche|viveros|vivero|garden center|viveiro|viveiros|bazar|loja chinesa|toys r us|lego store|" +
         "conforama|zara|sportzone|sport zone|kiwoko|tiendanimal|norauto|feu vert|euronics|staples|tedi|pepco|jysk|" +
         "boulanger|darty|castorama|obi|hornbach|bauhaus|toom|mediaworld|unieuro",
     ),
@@ -113,13 +119,13 @@ const RULES: Array<[Category, RegExp]> = [
     rx(
       "restaurante|restaurant|ristorante|trattoria|osteria|brasserie|bistro|cafe|cafeteria|cafetaria|bar|pizzeria|tasca|taberna|marisqueira|" +
         "churrasqueira|asador|sidreria|meson|cervejaria|cerveceria|pastelaria|pasteleria|padaria|panaderia|confeitaria|heladeria|gelataria|" +
-        "gelateria|kebab|burger|mcdonald s|mcdonalds|burger king|telepizza|kfc|tapas|pulperia|chiringuito|biergarten|gasthaus|imbiss",
+        "gelateria|pizza|pizzas|kebab|burger|mcdonald s|mcdonalds|burger king|telepizza|kfc|tapas|pulperia|chiringuito|biergarten|gasthaus|imbiss",
     ),
   ],
   [
     "services",
     rx(
-      "veterinario|veterinaria|clinica veterinaria|vet|farmacia|pharmacy|pharmacie|apotheke|lavanderia|laundry|laverie|waschsalon|lavandaria|" +
+      "veterinario|veterinarios|veterinaria|clinica veterinaria|vet|farmacia|pharmacy|pharmacie|apotheke|lavanderia|laundry|laverie|waschsalon|lavandaria|" +
         "tattoo|piercing|oficina|taller|mecanico|pneus|neumaticos|reifen|garage|car wash|lavagem|lavado|hospital|centro de saude|centro de salud|" +
         "clinica|dentista|correos|ctt|post office|banco|bank|cabeleireiro|peluqueria|ferreteria|ferragens|chaveiro|cerrajero|gas butano|gpl|glp",
     ),
@@ -249,6 +255,30 @@ const shares = (title: string, name: string) => {
   const tw = new Set(norm(title).split(" ").filter((w) => w.length >= 4));
   return norm(name).split(" ").some((w) => w.length >= 4 && tw.has(w));
 };
+
+/** Links from campsite sites and apps. */
+export function isCampLink(url: string | null | undefined): boolean {
+  return /^https?:\/\/([\w-]+\.)*(park4night|campercontact|searchforsites|eurocampings|acsi|pincamp|camping\.info|campings|vayacamping|roteiro-campista|womo-stellplatz)\b/i.test(url ?? "");
+}
+
+/**
+ * Is the place a campsite in OpenStreetMap, whatever its name says? The pin inside a campsite's grounds, or a
+ * campsite close by that shares a word with the title. [approx]: the pin is a guess, only the name counts, wider.
+ */
+export async function isOsmCamp(title: string, p: { lat: number; lng: number }, approx = false, fetchFn: typeof fetch = fetch): Promise<boolean> {
+  const kind = '["tourism"~"^(camp_site|caravan_site)$"]';
+  const q = `[out:json][timeout:8];is_in(${p.lat},${p.lng})->.a;(area.a${kind};nwr(around:${approx ? 2500 : 300},${p.lat},${p.lng})${kind}[name];);out tags 30;`;
+  try {
+    const res = await fetchFn("https://overpass-api.de/api/interpreter", {
+      method: "POST", body: new URLSearchParams({ data: q }), headers: { "User-Agent": UA }, signal: AbortSignal.timeout(9000),
+    });
+    if (!res.ok) return false;
+    const els = ((await res.json()) as { elements?: Array<{ type?: string; tags?: Record<string, string> }> }).elements ?? [];
+    return els.some((e) => (e.type === "area" && !approx) || (!!e.tags?.name && shares(title, e.tags.name)));
+  } catch {
+    return false;
+  }
+}
 
 type OsmEl = { lat?: number; lon?: number; center?: { lat: number; lon: number }; tags?: Record<string, string> };
 

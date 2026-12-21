@@ -5,7 +5,7 @@
 import { distanceMeters, type LatLng } from "../geo";
 import { searchPlace, reversePlace } from "../nominatim";
 import { elementLatLng, overpassQuery } from "../overpass";
-import { googlePreviewPath, isShortLink, pageHints, parseGooglePreview, parseMapUrl, splitSharedText, unwrapConsent, coordsFromText, youTubeLink, type ParsedLink } from "./parse";
+import { ftidPoint, googlePreviewPath, isShortLink, pageHints, parseGooglePreview, parseMapUrl, splitSharedText, unwrapConsent, coordsFromText, youTubeLink, type ParsedLink } from "./parse";
 
 export type LocatedBy = "link" | "search" | "gps" | "none";
 
@@ -76,7 +76,9 @@ export async function expandUrl(url: string, maxHops = 8): Promise<{ url: string
 /** Turns whatever the phone shared (link, "Name\nlink", "41.4,2.1") into a destination. */
 export async function resolveShared(input: { text?: string; url?: string; title?: string }): Promise<ResolvedLink> {
   const raw = [input.url, input.text].filter(Boolean).join("\n");
-  const { url, hint } = splitSharedText(raw);
+  const { url: shared, hint } = splitSharedText(raw);
+  // iPhone Shortcuts adds "?g_st=com.apple.shortcuts.Run-Workflow.(null)"; the bracket gets cut and the link breaks.
+  const url = shared?.replace(/^(https:\/\/maps\.app\.goo\.gl\/[\w-]+)\?g_st=.*$/, "$1");
   const plainPoint = !url ? coordsFromText(raw) : undefined;
   if (plainPoint) {
     return { title: input.title ?? hint ?? formatPoint(plainPoint), point: plainPoint, locatedBy: "link" };
@@ -115,13 +117,15 @@ export async function resolveShared(input: { text?: string; url?: string; title?
   // text) gives — "Camping Playa Joyel, Noja" is usually enough.
   const query = parsed.query ?? parsed.title ?? hint;
   if (!point && query) {
-    const hit = await searchPlace(query).catch(() => undefined);
+    const hit = (await searchPlace(query).catch(() => undefined)) ?? (await locateByAddress(query, resolvedUrl));
     if (hit) {
       point = hit.point;
       address = hit.address;
       locatedBy = "search";
     }
   }
+  // "Name, Street 3, 29793 Town, Province, Country": the link itself says the address.
+  if (parsed.query && parsed.query.includes(",")) address = addressOf(parsed.query) ?? address;
   return {
     title: title || (point ? formatPoint(point) : url ?? "Shared place"),
     sourceUrl: url,
@@ -130,6 +134,39 @@ export async function resolveShared(input: { text?: string; url?: string; title?
     locatedBy,
     address,
   };
+}
+
+/** The address in "Name, Street 3, 29793 Town, Province, Spain" (what Google puts in ?q= / daddr=). */
+export function addressOf(query: string): string | undefined {
+  const rest = query.split(",").slice(1).map((s) => s.trim()).filter(Boolean);
+  // Something to find a town by: at least "Town, Country" or a postcode.
+  return rest.length >= 2 || rest.some((r) => /\d{4}/.test(r)) ? rest.join(", ") : undefined;
+}
+
+/** "29793 El Morche, Málaga, Spain" — the address from its postcode part on. */
+export function townOf(address: string): string | undefined {
+  const parts = address.split(",").map((s) => s.trim());
+  const i = parts.findIndex((p) => /^\d{4,5}(-\d{3})?( |$)/.test(p));
+  if (i >= 0) return parts.slice(i).join(", ");
+  return parts.length >= 2 ? parts.slice(-3).join(", ") : undefined;
+}
+
+/**
+ * OpenStreetMap doesn't know the shop by name: its street, else the rough spot in Google's place id if that
+ * agrees with the town (a moved business keeps an old, far-off id), else the town. Always "search" = approximate.
+ */
+async function locateByAddress(query: string, url: string | undefined): Promise<{ point: LatLng; address?: string } | undefined> {
+  const address = addressOf(query);
+  if (!address) return undefined;
+  const town = townOf(address);
+  if (town && town !== address) {
+    const street = await searchPlace(address.replace(/,?\s*s\/n(?=,|$)/i, "")).catch(() => undefined);
+    if (street) return { point: street.point, address };
+  }
+  const cell = ftidPoint(url);
+  const inTown = town ? await searchPlace(town).catch(() => undefined) : undefined;
+  if (cell && (!inTown || distanceMeters(cell, inTown.point) < 25_000)) return { point: cell, address };
+  return inTown ? { point: inTown.point, address } : undefined;
 }
 
 /** "Song · Channel" from YouTube's oEmbed (no key); undefined when it can't say. */
