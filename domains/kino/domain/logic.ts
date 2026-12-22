@@ -1,5 +1,5 @@
 // Pure rules: ids, which version to play, what comes next. No IO.
-import type { Episode, Prefs, Version, Watch } from "./types";
+import type { Episode, Prefs, Stream, Title, Watch } from "./types";
 
 export function parseTitleId(id: string): { kind: "movie" | "series"; ext: string } | null {
   const m = /^([ms])(\d{1,10})$/.exec(id);
@@ -44,19 +44,24 @@ export const isDone = (pos: number, dur: number) => dur > 0 && pos / dur >= 0.93
  * The version closest to what was used last time (same language, then voice, then quality),
  * else to the preferences. Quality: the wanted one, else the best below it, else the lowest above.
  */
-export function pickVersion(list: Version[], prefs: Prefs, last?: Pick<Watch, "lang" | "voice" | "quality"> | null): Version | null {
+export function pickVersion(list: Stream[], prefs: Prefs, last?: Pick<Watch, "lang" | "voice" | "quality"> | null): Stream | null {
   const want = last?.quality ?? prefs.quality;
   const langs = [...(last?.lang ? [last.lang] : []), ...prefs.langs];
-  const score = (v: Version): number[] => {
+  const score = (v: Stream): number[] => {
     const l = langs.indexOf(v.lang);
     const d = rank(v.quality) - rank(want);
-    return [l < 0 ? langs.length : l, last?.voice && v.lang === last.lang && v.voice !== last.voice ? 1 : 0, d <= 0 ? -d : 10 + d, -(v.added ?? 0)];
+    return [l < 0 ? langs.length : l, last?.voice && v.lang === last.lang && v.voice !== last.voice ? 1 : 0, d <= 0 ? -d : 10 + d, Number(v.cost ?? 0), -Number(v.fileId)];
   };
   const better = (a: number[], b: number[]) => {
     for (let i = 0; i < a.length; i++) if (a[i] !== b[i]) return a[i] - b[i];
     return 0;
   };
   return list.length ? [...list].sort((a, b) => better(score(a), score(b)))[0] : null;
+}
+
+/** Which search hit is the one meant: same year, a year off, year unknown; without a year the first. */
+export function matchName(hits: Title[], year: number | null): Title | null {
+  return (year ? (hits.find((t) => t.year === year) ?? hits.find((t) => t.year !== null && Math.abs(t.year - year) <= 1) ?? hits.find((t) => t.year === null)) : hits[0]) ?? null;
 }
 
 export const sortEpisodes = (list: Episode[]) => [...list].sort((a, b) => (a.s || 1e6) - (b.s || 1e6) || a.e - b.e); // specials (season 0) last

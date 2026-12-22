@@ -1,17 +1,19 @@
 "use client";
 // Browser side: API calls, the offline copy, and changes waiting for a connection.
-import type { Bookmark, Detail, Prefs, Title, Watch } from "../domain/types";
+import type { Bookmark, Prefs, Title, Watch, Wish } from "../domain/types";
 
 export interface State {
   bookmarks: Bookmark[];
   watch: Watch[];
   prefs: Prefs;
-  stats: { movies: number; series: number; refreshedAt: number | null };
+  stats: { movies: number; series: number; refreshedAt: number | null; refreshAsked: boolean };
   titles: Title[];
+  wishes: Wish[];
   addon: string | null;
 }
 
-const KEY = { token: "kino.token", state: "kino.state", outbox: "kino.outbox" };
+// The number goes up when State changes shape, so an older saved copy is never read (this crashed the page once).
+const KEY = { token: "kino.token", state: "kino.state.2", outbox: "kino.outbox" };
 const get = (k: string) => {
   try {
     return localStorage.getItem(k);
@@ -100,38 +102,4 @@ export async function flush(): Promise<void> {
 /** Sends the last position while the page is closing. */
 export function sendLast(body: Record<string, unknown>) {
   void fetch("/api/kino/watch", { method: "POST", keepalive: true, headers: { Authorization: `Bearer ${get(KEY.token) ?? ""}`, "Content-Type": "application/json" }, body: JSON.stringify(body) }).catch(() => {});
-}
-
-const details = new Map<string, Promise<{ title: Title; detail: Detail }>>();
-export function loadDetail(id: string) {
-  let p = details.get(id);
-  if (!p) {
-    p = call<{ title: Title; detail: Detail }>(`title/${id}`);
-    details.set(id, p);
-    p.catch(() => details.delete(id));
-    setTimeout(() => details.delete(id), 10 * 60_000);
-  }
-  return p;
-}
-
-export interface Link {
-  url: string;
-  note: string; // the add-on's own words: free, watched…
-}
-
-/** Direct links by file id, read from the add-on by the phone itself. Listing opens no file. */
-export async function loadLinks(addon: string, titleId: string, s?: number | null, e?: number | null): Promise<Map<string, Link>> {
-  const id = `id-${titleId.slice(1)}`;
-  const path = s == null || e == null ? `movie/${id}` : `series/${id}-${s}-${e}`;
-  const r = await fetch(`${addon}/stream/${path}.json`, { cache: "no-store", signal: AbortSignal.timeout(15_000) }).catch(() => null);
-  if (!r?.ok) throw new HttpError(r?.status ?? 0, r ? `filmai.in refused the list (${r.status}).` : "filmai.in did not answer.");
-  const j = (await r.json()) as { streams?: Array<{ url?: string; title?: string }> };
-  const out = new Map<string, Link>();
-  for (const x of j.streams ?? []) {
-    const file = x.url && /[?&]file_id=(\d+)/.exec(x.url)?.[1];
-    if (!file || !x.url || !/^https?:\/\//.test(x.url)) continue;
-    const note = (x.title ?? "").split("\n").slice(1).filter((l) => !/⭐/.test(l)).map((l) => l.replace(/[^\p{L}\p{N}\s.,/-]/gu, "").trim()).map((l) => ({ nemokama: "free", matyta: "opened before" })[l.toLowerCase()] ?? l).filter(Boolean).join(", ");
-    out.set(file, { url: x.url, note });
-  }
-  return out;
 }

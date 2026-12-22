@@ -1170,6 +1170,7 @@ model KinoTitle {
   added        Int?
   position     Int      @default(0) // place in the provider's own order
   gone         Boolean  @default(false)
+  imdb         String?
   seenAt       DateTime @default(now()) @map("seen_at")
 
   @@index([kind, added])

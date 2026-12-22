@@ -1,7 +1,8 @@
+import { parseAddon } from "../domain/addon";
 import { cleanTags, parseTitleId, parseWatchKey } from "../domain/logic";
-import { DEFAULT_PREFS, type Kind, type Title } from "../domain/types";
+import { DEFAULT_PREFS, type Kind } from "../domain/types";
 import { BadRequest } from "../infrastructure/http";
-import { fetchDetail, loadProvider, needProvider, parseProvider, saveProvider, searchProvider } from "../infrastructure/provider";
+import { loadAddon, saveAddon } from "../infrastructure/provider";
 import * as repo from "../infrastructure/repo";
 
 const text = (v: unknown, max: number) => (typeof v === "string" ? v.trim().slice(0, max) : undefined);
@@ -11,30 +12,10 @@ const when = (v: unknown) => new Date(Math.min(Date.now(), Number(v) > 0 ? Numbe
 
 /** Everything the phone keeps for offline use: bookmarks, history and the titles they point at. */
 export async function getState() {
-  const [bookmarks, watch, prefs, stats, provider] = await Promise.all([repo.listBookmarks(), repo.listWatch(), repo.getPrefs(), repo.indexStats(), loadProvider()]);
+  const [bookmarks, watch, prefs, stats, addon, wishes] = await Promise.all([repo.listBookmarks(), repo.listWatch(), repo.getPrefs(), repo.indexStats(), loadAddon(), repo.getWishes()]);
   const titles = await repo.getTitles([...new Set([...bookmarks.map((b) => b.titleId), ...watch.map((w) => w.titleId)])]);
-  // The phone reads links from the add-on itself (direct play), so it needs the address.
-  return { bookmarks, watch, prefs, stats, titles, addon: provider?.addon ?? null };
-}
-
-/** Titles filmai.in finds for a name, original titles included, kept only when they are in our index. */
-export async function byOriginalName(query: string): Promise<Title[]> {
-  const provider = await loadProvider();
-  if (!provider) return [];
-  const ids = (await searchProvider(provider, query)).map((r) => r.id);
-  const known = new Map((await repo.getTitles(ids)).map((t) => [t.id, t]));
-  return ids.flatMap((id) => known.get(id) ?? []);
-}
-
-/** The app's search box: our index, plus what filmai.in finds by original title. */
-export async function searchBox(p: URLSearchParams) {
-  const own = await searchTitles(p);
-  const q = p.get("q")?.trim() ?? "";
-  if (q.length < 3 || Number(p.get("offset")) > 0) return own;
-  const kind = p.get("kind");
-  const have = new Set(own.titles.map((t) => t.id));
-  const more = (await byOriginalName(q.slice(0, 100)).catch(() => [])).filter((t) => !have.has(t.id) && (!kind || t.kind === kind));
-  return { ...own, extra: more };
+  // The phone talks to filmai.in itself, so it needs the address.
+  return { bookmarks, watch, prefs, stats, titles, wishes, addon };
 }
 
 export function searchTitles(p: URLSearchParams) {
@@ -55,14 +36,63 @@ export function searchTitles(p: URLSearchParams) {
   });
 }
 
-export async function titleDetail(id: string) {
-  const ref = parseTitleId(id);
-  if (!ref) throw new BadRequest("Unknown title.");
-  const [title, provider] = await Promise.all([repo.getTitle(id), needProvider()]);
-  if (!title) throw new BadRequest("This title is not in the index. Refresh the index.");
-  const detail = await fetchDetail(provider, ref.kind as Kind, ref.ext);
-  if (detail.originalName && detail.originalName !== title.originalName) await repo.saveOriginalName(id, title.name, detail.originalName);
-  return { title: { ...title, originalName: detail.originalName ?? title.originalName }, detail };
+export async function getTitle(id: string) {
+  const title = parseTitleId(id) ? await repo.getTitle(id) : null;
+  if (!title) throw new BadRequest("This title is not in the index.");
+  return { title };
+}
+
+/** Index rows from the phone or a dump file. */
+export function toRows(raw: unknown): repo.IndexRow[] {
+  return (Array.isArray(raw) ? raw : []).slice(0, 1000).flatMap((r) => {
+    const x = (r && typeof r === "object" ? r : {}) as Record<string, unknown>;
+    const id = String(x.id ?? "");
+    const ref = parseTitleId(id);
+    const name = text(x.name, 300);
+    if (!ref || !name) return [];
+    const num = (v: unknown) => (Number(v) > 0 ? Number(v) : null);
+    const year = num(x.year);
+    return [
+      {
+        id, kind: ref.kind as Kind, name, originalName: text(x.originalName, 300) || null,
+        year: year && Math.trunc(year), rating: num(x.rating),
+        genres: Array.isArray(x.genres) ? x.genres.join(", ").slice(0, 300) : (text(x.genres, 300) ?? ""),
+        plot: text(x.plot, 5000) ?? "", poster: text(x.poster, 500) ?? "",
+        added: num(x.added) && Math.trunc(Number(x.added)), imdb: /^tt\d+$/.test(String(x.imdb)) ? String(x.imdb) : null,
+      },
+    ];
+  });
+}
+
+export async function importTitles(b: Record<string, unknown>) {
+  const rows = toRows(b.rows);
+  const fresh = await repo.saveIndex(rows);
+  // Search hits come back as the index knows them: the add-on gives no year for series.
+  return { saved: rows.length, fresh, titles: b.echo === true ? await repo.getTitles(rows.map((r) => r.id)) : undefined };
+}
+
+/** The phone has looked for new titles. */
+export async function refreshDone() {
+  await repo.setRefresh({ at: Date.now(), asked: false });
+  return { ok: true };
+}
+
+const sameWish = (a: { name: string; year: number | null }, b: { name: string; year: number | null }) => a.name.toLowerCase() === b.name.toLowerCase() && a.year === b.year;
+
+/** The phone looked for a wished title: found = it becomes a bookmark; else it is kept as missing. dismiss = forget it. */
+export async function settleWish(b: Record<string, unknown>) {
+  const ref = { name: String(b.name ?? ""), year: Number(b.year) || null };
+  const wishes = await repo.getWishes();
+  const wish = wishes.find((w) => sameWish(w, ref));
+  if (!wish) return { ok: true };
+  const titleId = String(b.titleId ?? "");
+  if (parseTitleId(titleId) && (await repo.getTitle(titleId))) {
+    const old = (await repo.listBookmarks()).find((m) => m.titleId === titleId);
+    await repo.putBookmark({ titleId, tags: cleanTags([...(old?.tags ?? []), ...wish.tags]), note: wish.note || (old ? undefined : ""), addedBy: wish.by, removed: false, at: new Date() });
+    await repo.setWishes(wishes.filter((w) => w !== wish));
+  } else if (b.dismiss === true) await repo.setWishes(wishes.filter((w) => w !== wish));
+  else await repo.setWishes(wishes.map((w) => (w === wish ? { ...w, missing: true } : w)));
+  return { ok: true };
 }
 
 export async function putBookmark(b: Record<string, unknown>, by = "me") {
@@ -93,15 +123,18 @@ export async function putPrefs(b: Record<string, unknown>) {
   return prefs;
 }
 
+/** The phone has already checked that filmai.in accepts the address. */
 export async function connect(b: Record<string, unknown>) {
-  await saveProvider(parseProvider(b));
+  const addon = parseAddon(String(b.addon ?? ""));
+  if (!addon) throw new BadRequest("That is not a Stremio add-on address. It ends with /manifest.json.");
+  await saveAddon(addon);
   return { ok: true };
 }
 
 /** Public: names of missing settings and counts only. */
 export async function health() {
   try {
-    return { ok: true, connected: Boolean(await loadProvider()), index: await repo.indexStats() };
+    return { ok: true, connected: Boolean(await loadAddon()), index: await repo.indexStats() };
   } catch (err) {
     console.error("[kino] health", err instanceof Error ? err.message : err);
     return { ok: false, connected: false, index: null };

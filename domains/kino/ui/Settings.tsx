@@ -1,11 +1,13 @@
 "use client";
 import { useState } from "react";
+import { parseAddon } from "../domain/addon";
 import type { Prefs } from "../domain/types";
+import { checkAddon, pullNew } from "./addon";
 import { call, type State } from "./client";
 import { langName, qualityName } from "./format";
 
 export function Settings({ state, reload, setPrefs }: { state: State; reload: () => Promise<void>; setPrefs: (p: Prefs) => void }) {
-  const [form, setForm] = useState({ server: "https://filmai.in", username: "", password: "", addon: "" });
+  const [address, setAddress] = useState("");
   const [open, setOpen] = useState(!state.addon);
   const [msg, setMsg] = useState<{ ok: boolean; text: string } | null>(null);
   const [busy, setBusy] = useState(false);
@@ -28,23 +30,11 @@ export function Settings({ state, reload, setPrefs }: { state: State; reload: ()
   };
   const refresh = () =>
     run(async () => {
-      let next: unknown = {};
-      let n = 0;
-      while (next) {
-        const r: { saved: number; next: unknown } = await call("index/refresh", next);
-        n += r.saved;
-        next = r.next;
-        setMsg({ ok: true, text: `${n.toLocaleString("en")} titles read…` });
-      }
+      if (!state.addon) return "Connect filmai.in first.";
+      const n = await pullNew(state.addon, (x) => setMsg({ ok: true, text: `${x} new titles so far…` }));
       await reload();
-      return `Index refreshed: ${n.toLocaleString("en")} titles.`;
+      return n ? `${n.toLocaleString("en")} new titles added.` : "No new titles since last time.";
     });
-  const field = (k: keyof typeof form, label: string, type = "text") => (
-    <label>
-      {label}
-      <input className="k-input" type={type} required value={form[k]} onChange={(e) => setForm({ ...form, [k]: e.target.value })} autoCapitalize="off" autoCorrect="off" spellCheck={false} autoComplete={k === "password" ? "current-password" : k === "username" ? "username" : "off"} />
-    </label>
-  );
 
   return (
     <main className="k-settings">
@@ -53,25 +43,30 @@ export function Settings({ state, reload, setPrefs }: { state: State; reload: ()
       <section>
         <h2>filmai.in</h2>
         <p>{state.addon ? "Connected." : "Not connected yet. You can search and bookmark, but not play."}</p>
-        {!open && <button className="k-btn" onClick={() => setOpen(true)}>Change login</button>}
+        {!open && <button className="k-btn" onClick={() => setOpen(true)}>Change address</button>}
         {open && (
           <form
             onSubmit={(e) => {
               e.preventDefault();
               void run(async () => {
-                await call("setup", form);
-                setForm({ ...form, password: "", addon: "" });
+                const addon = parseAddon(address);
+                if (!addon) throw new Error("That is not a Stremio add-on address. It starts with https://filmai.in/stremio/ and ends with /manifest.json.");
+                await checkAddon(addon);
+                await call("setup", { addon: `${addon}/manifest.json` });
+                setAddress("");
                 setOpen(false);
                 await reload();
                 return "Connected.";
               });
             }}
           >
-            {field("server", "Xtream server")}
-            {field("username", "Xtream username")}
-            {field("password", "Xtream password", "password")}
-            {field("addon", "Stremio add-on address", "password")}
-            <p className="k-hint">The add-on address is on filmai.in/apps under Nuvio. The login is stored encrypted on your server.</p>
+            <label>
+              Stremio add-on address
+              <input className="k-input" type="password" required value={address} onChange={(e) => setAddress(e.target.value)} autoCapitalize="off" autoCorrect="off" spellCheck={false} autoComplete="off" placeholder="https://filmai.in/stremio/…/manifest.json" />
+            </label>
+            <p className="k-hint">
+              Copy it on <a href="https://filmai.in/apps#stremioBlock" target="_blank" rel="noreferrer">filmai.in/apps</a>: Stremio, then Nuvio, then “kopijuoti adresą”. It is stored encrypted and works like a password.
+            </p>
             <button className="k-btn" disabled={busy}>{busy ? "Checking…" : "Connect"}</button>
           </form>
         )}
@@ -100,9 +95,10 @@ export function Settings({ state, reload, setPrefs }: { state: State; reload: ()
         <h2>Index</h2>
         <p>
           {stats.movies.toLocaleString("en")} films and {stats.series.toLocaleString("en")} series
-          {stats.refreshedAt ? `, refreshed ${new Date(stats.refreshedAt).toLocaleDateString("en-GB", { day: "numeric", month: "long", year: "numeric" })}` : ""}.
+          {stats.refreshedAt ? `. Last checked for new ones ${new Date(stats.refreshedAt).toLocaleDateString("en-GB", { day: "numeric", month: "long", year: "numeric" })}` : ""}.
         </p>
-        <button className="k-btn" disabled={busy || !state.addon} onClick={() => void refresh()}>Refresh index</button>
+        <p>Kino also does this by itself once a day when you open it.</p>
+        <button className="k-btn" disabled={busy || !state.addon} onClick={() => void refresh()}>Get new titles</button>
       </section>
     </main>
   );

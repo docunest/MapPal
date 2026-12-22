@@ -139,5 +139,9 @@ export const MIGRATIONS: ReadonlyArray<{ name: string; sql: string }> = [
   {
     "name": "20261222120000_explore",
     "sql": "-- Car home's Explore (owner, 2026-12-22): places an assistant found and checked (opening hours first), and what the\n-- car last said about where it is, where it's going and which places nearby have no known hours.\nCREATE TABLE \"mappal_explore_place\" (\n    \"id\" TEXT NOT NULL,\n    \"category\" TEXT NOT NULL,\n    \"kind\" TEXT NOT NULL,\n    \"name\" TEXT NOT NULL,\n    \"lat\" DOUBLE PRECISION NOT NULL,\n    \"lng\" DOUBLE PRECISION NOT NULL,\n    \"country\" TEXT NOT NULL,\n    \"hours\" TEXT,\n    \"hoursAt\" TIMESTAMP(3),\n    \"score\" INTEGER,\n    \"gone\" BOOLEAN NOT NULL DEFAULT false,\n    \"data\" JSONB NOT NULL,\n    \"createdBy\" TEXT NOT NULL,\n    \"createdAt\" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,\n    \"updatedAt\" TIMESTAMP(3) NOT NULL,\n    CONSTRAINT \"mappal_explore_place_pkey\" PRIMARY KEY (\"id\")\n);\nCREATE INDEX \"mappal_explore_place_lat_lng_idx\" ON \"mappal_explore_place\"(\"lat\", \"lng\");\n\nCREATE TABLE \"mappal_explore_state\" (\n    \"device\" TEXT NOT NULL,\n    \"data\" JSONB NOT NULL,\n    \"updatedAt\" TIMESTAMP(3) NOT NULL,\n    CONSTRAINT \"mappal_explore_state_pkey\" PRIMARY KEY (\"device\")\n);\n\n-- Hard rule: RLS on, no policies. The public Supabase API cannot read them; the server role bypasses RLS.\nALTER TABLE \"mappal_explore_place\" ENABLE ROW LEVEL SECURITY;\nALTER TABLE \"mappal_explore_state\" ENABLE ROW LEVEL SECURITY;\n"
+  },
+  {
+    "name": "20261222120000_kino_imdb",
+    "sql": "-- Kino reads filmai.in from the phone (the site refuses cloud servers); the add-on also gives the IMDb id.\nALTER TABLE \"kino_title\" ADD COLUMN \"imdb\" TEXT;\n"
   }
 ];

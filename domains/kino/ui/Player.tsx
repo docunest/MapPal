@@ -3,16 +3,16 @@
 // reused for the next episode, because iPhone only lets an element the user started play on.
 import { useCallback, useEffect, useRef, useState } from "react";
 import { isDone, nextEpisode, pickVersion, watchKey } from "../domain/logic";
-import type { Episode, Title, Version, Watch } from "../domain/types";
-import { loadLinks, sendLast, type State } from "./client";
+import type { Episode, Stream, Title, Watch } from "../domain/types";
+import { loadStreams } from "./addon";
+import { sendLast, type State } from "./client";
 import { episodeCode, versionName } from "./format";
 
 export interface PlayRequest {
   title: Title;
   episode: Episode | null;
   episodes: Episode[];
-  version: Version;
-  url: string;
+  version: Stream;
   pos: number;
 }
 
@@ -28,6 +28,7 @@ export function Player({ request, addon, state, watched, close }: Props) {
   const [now, setNow] = useState(request);
   const [next, setNext] = useState<PlayRequest | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const [picture, setPicture] = useState("");
   const video = useRef<HTMLVideoElement>(null);
   const saved = useRef(0);
   const started = useRef(false); // no saving before the resume jump happened
@@ -59,11 +60,10 @@ export function Player({ request, addon, state, watched, close }: Props) {
     let on = true;
     const ep = now.episode && nextEpisode(now.episodes, now.episode.s, now.episode.e);
     if (!ep) return;
-    loadLinks(addon, now.title.id, ep.s, ep.e).then(
-      (links) => {
-        const version = pickVersion(ep.versions.filter((v) => links.has(v.fileId)), prefs, now.version);
-        const link = version && links.get(version.fileId);
-        if (on && version && link) setNext({ ...now, episode: ep, version, url: link.url, pos: 0 });
+    loadStreams(addon, now.title.id, ep.s, ep.e).then(
+      (list) => {
+        const version = pickVersion(list, prefs, now.version);
+        if (on && version) setNext({ ...now, episode: ep, version, pos: 0 });
       },
       () => {},
     );
@@ -92,7 +92,7 @@ export function Player({ request, addon, state, watched, close }: Props) {
     setNow(next);
     setNext(null);
     // Set here, inside the tap or the "ended" event, so iPhone allows it to start.
-    v.src = next.url;
+    v.src = next.version.url;
     v.play().catch(() => {});
   };
 
@@ -103,7 +103,7 @@ export function Player({ request, addon, state, watched, close }: Props) {
         <button onClick={() => (save(), close())}>Close</button>
         <span>
           <b>{label}</b>
-          <small>{versionName(now.version)}</small>
+          <small>{[versionName(now.version), picture].filter(Boolean).join(" · ")}</small>
         </span>
       </div>
       <video
@@ -112,11 +112,12 @@ export function Player({ request, addon, state, watched, close }: Props) {
         autoPlay
         playsInline
         preload="auto"
-        src={now.url}
+        src={now.version.url}
         onLoadedMetadata={(e) => {
           if (!started.current && now.pos > 0) e.currentTarget.currentTime = now.pos;
           started.current = true;
           setError(null);
+          setPicture(`${e.currentTarget.videoWidth} × ${e.currentTarget.videoHeight}`);
         }}
         onTimeUpdate={() => Date.now() - saved.current > 15_000 && save()}
         onPause={() => save()}

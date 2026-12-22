@@ -21,9 +21,11 @@ Base `https://<MapPal host>/api/kino`, header `Authorization: Bearer <device tok
 
 | Call | What |
 |---|---|
-| `GET state` | `bookmarks[] {titleId,tags[],note,addedBy,createdAt}`, `watch[]`, `prefs {langs[],quality}`, `titles[]` for those, `stats`, `addon` (add-on address without `/manifest.json`, or null) |
-| `GET titles?q&kind&genre&word&from&to&rating&sort&offset&limit` | Index search, `{total,titles[],extra[]?}`; `extra` = found by original title. `kind` movie or series, `sort` new, rating or year, `limit` ≤ 200 |
-| `GET title/<id>` | `{title, detail}`: `detail.versions[]` (film) or `detail.episodes[] {s,e,name,versions[]}` in playing order, plus original name, cast, `imdb`, `minutes` |
+| `GET state` | `bookmarks[] {titleId,tags[],note,addedBy,createdAt}`, `watch[]`, `prefs {langs[],quality}`, `titles[]` for those, `stats`, `wishes[]`, `addon` (add-on address without `/manifest.json`, or null) |
+| `GET titles?q&kind&genre&word&from&to&rating&sort&offset&limit` | Index search, `{total,titles[]}`, Lithuanian names mostly. `kind` movie or series, `sort` new, rating or year, `limit` ≤ 200 |
+| `GET title/<id>` | `{title}` from the index |
+| `POST index/import` | `{rows[], echo?}`: titles read from the add-on; answers how many were new, with `echo` also the stored titles |
+| `POST index/done`, `POST wishes` | After looking for new titles; after looking up a name an assistant left. See `ui/addon.ts` |
 | `POST bookmarks` | `{titleId, tags?, note?, removed?, at}` |
 | `POST watch` | one row or `{items:[…]}`: `{key,pos,dur,done,removed?,lang,voice,quality,updatedAt}` |
 | `POST prefs` | `{langs[], quality}` |
@@ -31,17 +33,21 @@ Base `https://<MapPal host>/api/kino`, header `Authorization: Bearer <device tok
 - Ids: `m<n>` film, `s<n>` series. Watch key: `m<n>`, or `s<n>-<season>-<episode>`.
 - `pos` and `dur` are seconds, `at` and `updatedAt` are milliseconds. Last write wins: queue changes offline and send them later
   with their original time.
-- A version: `{fileId, lang, voice, quality, size, added}`. `lang`: lt, ltsub (Lithuanian subtitles), en, ensub, ru.
-  `voice`: org, pro, meg (read as original, professional, amateur: a guess). `quality`: sd, hd (720p), fhd.
+- The server never calls filmai.in (it refuses cloud servers). The app reads the add-on itself: port `domains/kino/domain/addon.ts`
+  (translates the answers, with tests) and follow `ui/addon.ts` for details, search, new titles and wishes.
+- A version: `{fileId, url, lang, voice, quality, cost, opened}`. `lang`: lt, ltsub (Lithuanian subtitles), en, ensub, ru.
+  `voice`: org, pro, meg (original, professional, amateur). `cost`: points, "0" = free. `quality`: sd, hd (720p), fhd.
 - Port these rules from `domains/kino/domain/logic.ts` with their tests: `pickVersion`, `nextEpisode`, `upNext`, `isDone` (93 %).
 
 ## Playing a chosen version
 
 1. `GET <addon>/stream/movie/id-<n>.json`, or `<addon>/stream/series/id-<n>-<season>-<episode>.json`.
-2. Match each stream's `file_id` (in its `url`) to `fileId`. Play that `url` as it is.
+2. `toStreams` turns the answer into versions. Play the chosen `url` as it is.
 3. It redirects to a signed address on another host. Follow redirects, never store the final address, and ask for the list again
    if a link fails.
 
+- **File sizes** exist only in the Xtream API (`get_vod_info`, `get_series_info`: `versions[].file_id`, `size_bytes`). A native app
+  on a home or mobile connection could read them with the owner's Xtream login. Optional.
 - **Plain Xtream links can't choose.** `/movie/<user>/<pass>/<id>.mp4` always gives the version set on the website account.
 - **User agent matters.** Version links answered 403 `notallowed` to `Reelbox`; a real browser was accepted.
   ExoPlayer's default is **not tested: try it first**, with one file. If it is refused, ask the owner to ask filmai.in which

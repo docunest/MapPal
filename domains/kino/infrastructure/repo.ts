@@ -1,8 +1,7 @@
 import { Prisma } from "@prisma/client";
 import { prisma } from "@/lib/db";
 import { searchKey } from "../domain/logic";
-import { DEFAULT_PREFS, type Bookmark, type Kind, type Prefs, type Title, type Watch } from "../domain/types";
-import type { IndexRow } from "./provider";
+import { DEFAULT_PREFS, type Bookmark, type Kind, type Prefs, type Title, type Watch, type Wish } from "../domain/types";
 
 type TitleRow = Prisma.KinoTitleGetPayload<object>;
 export const toTitle = (r: TitleRow): Title => ({
@@ -18,34 +17,32 @@ export const toTitle = (r: TitleRow): Title => ({
   added: r.added,
 });
 
-/** Adds or updates index rows; an original name learned earlier stays searchable. */
+export type IndexRow = Title & { imdb: string | null };
+
+/** Adds or updates index rows, newest first; answers how many were new. A known original name, date or IMDb id is kept. */
 export async function saveIndex(rows: IndexRow[]): Promise<number> {
   const unique = [...new Map(rows.map((r) => [r.id, r])).values()];
   if (!unique.length) return 0;
-  const json = JSON.stringify(unique);
-  return prisma.$executeRaw`
-    INSERT INTO "kino_title" (id, kind, name, search, year, rating, genres, plot, poster, added, position, gone, seen_at)
-    SELECT id, kind, name, search, year, rating, genres, plot, poster, added, position, false, (now() AT TIME ZONE 'utc')
+  const before = await prisma.kinoTitle.count({ where: { id: { in: unique.map((r) => r.id) } } });
+  const now = Math.floor(Date.now() / 1000);
+  const json = JSON.stringify(
+    unique.map((r, i) => ({ ...r, original_name: r.originalName, search: searchKey(r.name) + (r.originalName ? ` | ${searchKey(r.originalName)}` : ""), fallback: now - i })),
+  );
+  await prisma.$executeRaw`
+    INSERT INTO "kino_title" (id, kind, name, original_name, search, year, rating, genres, plot, poster, imdb, added, gone, seen_at)
+    SELECT id, kind, name, original_name, search, year, rating, genres, plot, poster, imdb, coalesce(added, fallback), false, (now() AT TIME ZONE 'utc')
     FROM jsonb_to_recordset(${json}::jsonb)
-      AS t(id text, kind text, name text, search text, year int, rating float8, genres text, plot text, poster text, added int, position int)
+      AS t(id text, kind text, name text, original_name text, search text, year int, rating float8, genres text, plot text, poster text, imdb text, added int, fallback int)
     ON CONFLICT (id) DO UPDATE SET
-      name = excluded.name, year = excluded.year, rating = excluded.rating, genres = excluded.genres, plot = excluded.plot,
-      poster = excluded.poster, added = excluded.added, position = excluded.position, gone = false, seen_at = excluded.seen_at,
-      search = excluded.search || CASE WHEN position(' | ' in kino_title.search) > 0
-                                       THEN ' | ' || split_part(kino_title.search, ' | ', 2) ELSE '' END`;
-}
-
-/** Marks titles the last full refresh didn't see. Refuses when the refresh looks incomplete. */
-export async function markGone(kind: Kind, since: Date): Promise<{ marked: number; seen: number; total: number }> {
-  const total = await prisma.kinoTitle.count({ where: { kind, gone: false } });
-  const seen = await prisma.kinoTitle.count({ where: { kind, gone: false, seenAt: { gte: since } } });
-  if (seen < total * 0.9) return { marked: 0, seen, total };
-  const r = await prisma.kinoTitle.updateMany({ where: { kind, gone: false, seenAt: { lt: since } }, data: { gone: true } });
-  return { marked: r.count, seen, total };
-}
-
-export async function saveOriginalName(id: string, name: string, original: string) {
-  await prisma.kinoTitle.updateMany({ where: { id }, data: { originalName: original, search: `${searchKey(name)} | ${searchKey(original)}` } });
+      name = excluded.name, year = coalesce(excluded.year, kino_title.year), rating = coalesce(excluded.rating, kino_title.rating),
+      genres = CASE WHEN excluded.genres = '' THEN kino_title.genres ELSE excluded.genres END,
+      plot = CASE WHEN excluded.plot = '' THEN kino_title.plot ELSE excluded.plot END,
+      poster = CASE WHEN excluded.poster = '' THEN kino_title.poster ELSE excluded.poster END,
+      imdb = coalesce(excluded.imdb, kino_title.imdb), gone = false, seen_at = excluded.seen_at,
+      original_name = coalesce(excluded.original_name, kino_title.original_name),
+      search = CASE WHEN excluded.original_name IS NULL AND position(' | ' in kino_title.search) > 0
+                    THEN excluded.search || ' | ' || split_part(kino_title.search, ' | ', 2) ELSE excluded.search END`;
+  return unique.length - before;
 }
 
 export interface Query {
@@ -117,24 +114,33 @@ export async function putWatch(w: Watch & { removed: boolean }) {
   await prisma.kinoWatch.upsert({ where: { key }, create: { key, ...rest, updatedAt: at }, update: { ...rest, updatedAt: at } });
 }
 
-export async function getPrefs(): Promise<Prefs> {
-  const row = await prisma.kinoSetting.findUnique({ where: { key: "prefs" } });
+async function readSetting<T>(key: string, fallback: T): Promise<T> {
+  const row = await prisma.kinoSetting.findUnique({ where: { key } });
   try {
-    return { ...DEFAULT_PREFS, ...(row ? (JSON.parse(row.value) as Partial<Prefs>) : {}) };
+    return row ? (JSON.parse(row.value) as T) : fallback;
   } catch {
-    return DEFAULT_PREFS;
+    return fallback;
   }
 }
-export async function setPrefs(p: Prefs) {
-  const value = JSON.stringify(p);
-  await prisma.kinoSetting.upsert({ where: { key: "prefs" }, create: { key: "prefs", value }, update: { value } });
+async function writeSetting(key: string, v: unknown) {
+  const value = JSON.stringify(v);
+  await prisma.kinoSetting.upsert({ where: { key }, create: { key, value }, update: { value } });
 }
 
+export const getPrefs = async (): Promise<Prefs> => ({ ...DEFAULT_PREFS, ...(await readSetting<Partial<Prefs>>("prefs", {})) });
+export const setPrefs = (p: Prefs) => writeSetting("prefs", p);
+export const getWishes = () => readSetting<Wish[]>("wishes", []);
+export const setWishes = (w: Wish[]) => writeSetting("wishes", w.slice(-300));
+
+/** `at` = the last finished look for new titles; `asked` = an assistant wants one. */
+export const getRefresh = () => readSetting<{ at: number | null; asked: boolean }>("refresh", { at: null, asked: false });
+export const setRefresh = (r: { at: number | null; asked: boolean }) => writeSetting("refresh", r);
+
 export async function indexStats() {
-  const [movies, series, last] = await Promise.all([
+  const [movies, series, refresh] = await Promise.all([
     prisma.kinoTitle.count({ where: { kind: "movie", gone: false } }),
     prisma.kinoTitle.count({ where: { kind: "series", gone: false } }),
-    prisma.kinoTitle.aggregate({ _max: { seenAt: true } }),
+    getRefresh(),
   ]);
-  return { movies, series, refreshedAt: last._max.seenAt?.getTime() ?? null };
+  return { movies, series, refreshedAt: refresh.at, refreshAsked: refresh.asked };
 }

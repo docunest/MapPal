@@ -2,6 +2,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import { hasTag } from "../domain/logic";
 import type { Bookmark, Title, Watch } from "../domain/types";
+import { pullNew, searchAddon, settleWishes } from "./addon";
 import { cachedState, cacheState, call, flush, HttpError, pending, send, takeToken, type State } from "./client";
 import { clock, episodeCode } from "./format";
 import { Player, type PlayRequest } from "./Player";
@@ -31,6 +32,9 @@ function withPending(s: State): State {
   }
   return { ...s, bookmarks, watch };
 }
+
+/** The start of today, as a date text: "due" flips once a day. */
+const today = () => new Date().toISOString().slice(0, 10);
 
 export function App() {
   const hash = useSyncExternalStore(onHash, () => location.hash.slice(1), () => "");
@@ -69,6 +73,25 @@ export function App() {
       window.removeEventListener("online", again);
     };
   }, [load]);
+
+  // Once a day (or when an assistant asked): new titles, and names an assistant left as bookmarks.
+  const busy = useRef(false);
+  const addon = state?.addon;
+  const due = Boolean(state && addon && (state.stats.refreshAsked || state.wishes.some((w) => !w.missing) || Date.parse(today()) > (state.stats.refreshedAt ?? 0)));
+  useEffect(() => {
+    if (!due || !addon || busy.current || error) return;
+    busy.current = true;
+    const s = cachedState();
+    void (async () => {
+      try {
+        await settleWishes(addon, s?.wishes ?? []);
+        if (s && (s.stats.refreshAsked || Date.parse(today()) > (s.stats.refreshedAt ?? 0))) await pullNew(addon);
+        await load();
+      } catch {
+        /* tried again the next time Kino opens; Settings shows the reason when pressed there */
+      }
+    })();
+  }, [due, addon, error, load]);
 
   const change = useCallback((f: (s: State) => State) => {
     setState((s) => {
@@ -132,7 +155,7 @@ export function App() {
     <>
       {error && <p className="k-offline" role="status">{error} Showing what this phone saved.</p>}
       <div hidden={Boolean(titleId)}>
-        {tab === "home" && <Home state={state} />}
+        {tab === "home" && <Home state={state} reload={load} />}
         <div hidden={tab !== "search"}>
           <Search state={state} active={tab === "search" && !titleId} />
         </div>
@@ -165,7 +188,7 @@ export function Poster({ t, children, sub }: { t: Title; children?: React.ReactN
   );
 }
 
-function Home({ state }: { state: State }) {
+function Home({ state, reload }: { state: State; reload: () => Promise<void> }) {
   const titles = useMemo(() => new Map(state.titles.map((t) => [t.id, t])), [state.titles]);
   const going = useMemo(() => {
     const seen = new Set<string>();
@@ -224,6 +247,21 @@ function Home({ state }: { state: State }) {
           </div>
         </section>
       )}
+      {state.wishes.length > 0 && (
+        <section>
+          <h2>Asked for by name</h2>
+          <ul className="k-wishes">
+            {state.wishes.map((w) => (
+              <li key={`${w.name}-${w.year}`}>
+                <span>
+                  {w.name} {w.year ? `(${w.year})` : ""} <small>{w.missing ? "not found on filmai.in" : "looking…"}</small>
+                </span>
+                {w.missing && <button onClick={() => void call("wishes", { name: w.name, year: w.year, dismiss: true }).then(reload, () => {})}>Remove</button>}
+              </li>
+            ))}
+          </ul>
+        </section>
+      )}
       {!state.bookmarks.length && (
         <p className="k-hint">
           No bookmarks yet. <a href="#/search">Search</a> for a film and tap Bookmark, or ask Claude to pick some for you.
@@ -249,6 +287,7 @@ function Search({ state, active }: { state: State; active: boolean }) {
   const [msg, setMsg] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const run = useRef(0);
+  const { addon } = state;
   const wanted = active || res !== null;
 
   const fetchPage = useCallback(
@@ -258,6 +297,12 @@ function Search({ state, active }: { state: State; active: boolean }) {
       try {
         const r = await call<{ total: number; titles: Title[]; extra?: Title[] }>(`titles?${new URLSearchParams({ q, kind, sort, offset: String(offset), limit: "60" })}`);
         if (mine !== run.current) return;
+        const have = new Set(r.titles.map((t) => t.id));
+        if (!offset && q.trim().length > 2 && addon)
+          searchAddon(addon, q.trim(), kind).then(
+            (hits) => mine === run.current && setRes({ ...r, extra: hits.filter((t) => !have.has(t.id)) }),
+            () => {},
+          );
         setRes((old) => (offset && old ? { ...old, total: r.total, titles: [...old.titles, ...r.titles] } : r));
         setMsg(null);
       } catch (err) {
@@ -266,7 +311,7 @@ function Search({ state, active }: { state: State; active: boolean }) {
         if (mine === run.current) setBusy(false);
       }
     },
-    [q, kind, sort],
+    [q, kind, sort, addon],
   );
 
   useEffect(() => {
@@ -297,9 +342,9 @@ function Search({ state, active }: { state: State; active: boolean }) {
       {res && !res.total && !res.extra?.length && !busy && <p className="k-hint">Nothing found. Try fewer words or the other language.</p>}
       {res?.extra && res.extra.length > 0 && (
         <>
-          <p className="k-count">Found by original title</p>
+          <p className="k-count">Found by filmai.in</p>
           <div className="k-grid">{res.extra.map((t) => <Poster key={t.id} t={t}>{marked.has(t.id) && <em>Bookmarked</em>}</Poster>)}</div>
-          {res.total > 0 && <h2>By Lithuanian title</h2>}
+          {res.total > 0 && <h2>In the index</h2>}
         </>
       )}
       {res && res.total > 0 && <p className="k-count">{res.total === 1 ? "1 title" : `${res.total.toLocaleString("en")} titles`}</p>}

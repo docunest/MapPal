@@ -4,8 +4,6 @@ import { requireLink, Unauthorized } from "./links";
 
 export const APP_VERSION = (process.env.VERCEL_GIT_COMMIT_SHA || "dev").slice(0, 12);
 export class BadRequest extends Error {}
-/** The film provider refused or did not answer. */
-export class ProviderError extends Error {}
 
 /** Link check + JSON errors for every API route. */
 export function api(fn: (req: Request) => Promise<unknown>) {
@@ -19,7 +17,6 @@ export function api(fn: (req: Request) => Promise<unknown>) {
       unstable_rethrow(err);
       if (err instanceof Unauthorized) return Response.json({ error: "Open Kino from its link (…/kino?t=…)." }, { status: 401 });
       if (err instanceof BadRequest) return Response.json({ error: err.message }, { status: 400 });
-      if (err instanceof ProviderError) return Response.json({ error: err.message }, { status: 502 });
       console.error("[kino] api error", err instanceof Error ? err.message : err);
       return Response.json({ error: "Something went wrong on the server." }, { status: 500 });
     }

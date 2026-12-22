@@ -16,36 +16,37 @@ No places pull, usage percentage or cost log is needed for any of this.
 ## Finding something to watch
 
 1. `filmai_library` first: what is already bookmarked, watched, and which tags exist.
-2. Think of good titles yourself from what the user asked for, then check up to 40 at once with
-   `filmai_find`. Give names with a year ("Inception 2010"). Original titles work.
-3. For "what is there like…" also browse with `filmai_search`: genre, years, minimum rating, and
-   `plot_words`. Titles, genres and plots there are **Lithuanian**, so use Lithuanian word stems
-   (sea: `jūr`, `laiv`). Genres: Dramos, Komedijos, Trileriai, Veiksmo, Nuotykiai, Romantiniai,
-   Kriminaliniai, Fantastiniai, Mistiniai, Moksliniai (science fiction), Siaubo, Šeimai, Animaciniai,
-   Dokumentika, Istoriniai, Biografiniai, Kariniai, Muzika, Sportas, Vesternai.
+2. Think of good titles yourself. The index has **Lithuanian names**, so look them up with `filmai_find` by the
+   Lithuanian release name when you know it ("Krikštatėvis 1972"), up to 40 at once, with a year. Original names
+   work only for titles Kino has met before.
+3. Browse with `filmai_search`: genre, years, minimum rating, and `plot_words` (Lithuanian word stems; sea: `jūr`,
+   `laiv`). Genres: Dramos, Komedijos, Trileriai, Veiksmo, Nuotykiai, Romantiniai, Kriminaliniai, Fantastiniai,
+   Mistiniai, Moksliniai (science fiction), Siaubo, Šeimai, Animaciniai, Dokumentika, Istoriniai, Biografiniai,
+   Kariniai, Muzika, Sportas, Vesternai.
 4. Check that each hit is the film you meant (year, genre, plot): different films share names.
 5. Show a short list: name, original name, year, rating, one line on why. Leave out what they have watched
    unless they want it. Never say a film is available unless a tool returned it.
+6. A good title that isn't found by name may still be there under a Lithuanian name you don't know: offer to bookmark it
+   by its original name and year. Kino then finds it on filmai.in when it is next opened. Say it is not confirmed yet.
 
 ## Bookmarks and tags
 
 - When the user asks to save, push or bookmark, do it with `filmai_bookmark`. If they only asked for
-  ideas, show the list and offer to save it.
+  ideas, show the list and offer to save it. Items are ids, or `{name, year}` for titles without an id.
 - Reuse existing tags from `filmai_library` before making new ones. Tags are short words in the user's
   own language ("kids", "Friday", "with Mum"). Capital letters don't matter.
 - `mode`: `add` (default, keeps the tags already there), `set_tags`, `remove_tags`, `delete` (removes the
   bookmark). Use `delete` only for titles the user named or clearly described.
 - `note`: one short line on why it fits; the app shows it under the poster.
 
-## Refreshing the index
+## New titles (refreshing the index)
 
-When the user asks, or when they look for something new that `filmai_find` finds nothing for: call
-`filmai_refresh_index` and repeat it with the returned `next` until it says finished. It only reads lists,
-so it doesn't use the daily viewing limit. Titles that filmai.in no longer has are hidden; bookmarks stay.
+`filmai_refresh_index` asks for the newest titles. filmai.in answers phones and home computers, not cloud servers, so Kino
+does the reading the next time the owner opens it. It also does this once a day by itself. Tell the user to open Kino.
 
 ## When something fails
 
-- "Connect filmai.in in Settings first": the owner signs in once in the Kino app under Settings. Never ask
-  for the password in chat. `filmai_search` and bookmarks work without it.
+- Bookmarks by name stay "waiting": Kino hasn't been opened since, or its add-on address isn't set (Kino, Settings).
+  Never ask for that address in chat; it works like a password.
 - The owner needs access on a new device: `issue_kino_link`, then give them the link.
-- Languages, quality and file sizes of a title are shown in the app, not in these tools.
+- Languages and quality of a title are shown in the app, not in these tools.

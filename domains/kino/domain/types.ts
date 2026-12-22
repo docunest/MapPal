@@ -1,20 +1,20 @@
 export type Kind = "movie" | "series";
 
-/** One file of a film or episode, as the provider lists it. */
-export interface Version {
+/** One version of a film or episode, as the add-on lists it. */
+export interface Stream {
   fileId: string;
-  lang: string; // lt, ltsub, en, ensub, ru…
-  voice: string; // org, pro, meg
+  url: string; // direct link; opening it counts toward the account's daily limit
+  lang: string; // lt, ltsub, en, ensub, ru, sub; else the add-on's own words
+  voice: string; // org, pro, meg; "" = not said
   quality: string; // sd, hd, fhd
-  size: number | null; // bytes
-  added: number | null;
+  cost: string | null; // points; "0" = free
+  opened: boolean; // this account has opened it before
 }
 
 export interface Episode {
   s: number;
   e: number;
   name: string;
-  versions: Version[];
 }
 
 export interface Title {
@@ -31,16 +31,21 @@ export interface Title {
 }
 
 export interface Detail {
-  originalName: string | null;
-  plot: string | null;
-  cast: string | null;
-  director: string | null;
-  country: string | null;
+  plot: string;
+  cast: string;
   imdb: string | null;
-  backdrop: string | null;
-  minutes: number | null;
-  versions: Version[]; // film
-  episodes: Episode[]; // series, in order
+  minutes: string;
+  episodes: Episode[]; // series, in playing order
+}
+
+/** A bookmark an assistant asked for by name; the phone finds it on filmai.in the next time Kino opens. */
+export interface Wish {
+  name: string;
+  year: number | null;
+  tags: string[];
+  note: string;
+  by: string;
+  missing: boolean; // looked for, not found
 }
 
 export interface Bookmark {

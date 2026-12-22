@@ -1,9 +1,10 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { cleanTags, hasTag, isDone, nextEpisode, parseTitleId, parseWatchKey, pickVersion, searchKey, sortEpisodes, upNext, watchKey } from "../domain/logic";
-import { DEFAULT_PREFS, type Version, type Watch } from "../domain/types";
+import { cleanTags, hasTag, isDone, matchName, nextEpisode, parseTitleId, parseWatchKey, pickVersion, searchKey, sortEpisodes, upNext, watchKey } from "../domain/logic";
+import { isWrongKey, parseAddon, toEpisodes, toStreams, toTitle } from "../domain/addon";
+import { DEFAULT_PREFS, type Stream, type Watch } from "../domain/types";
 
-const v = (fileId: string, lang: string, voice: string, quality: string): Version => ({ fileId, lang, voice, quality, size: 1, added: 1 });
+const v = (fileId: string, lang: string, voice: string, quality: string): Stream => ({ fileId, url: "", lang, voice, quality, cost: "0", opened: false });
 const five = [v("1", "en", "org", "sd"), v("2", "ltsub", "org", "sd"), v("3", "lt", "meg", "sd"), v("4", "ltsub", "org", "hd"), v("5", "lt", "meg", "hd")];
 const w = (s: number, e: number, done: boolean, updatedAt: number): Watch => ({ key: watchKey("s1", s, e), titleId: "s1", season: s, episode: e, pos: 9, dur: 99, done, lang: null, voice: null, quality: null, updatedAt });
 
@@ -25,7 +26,7 @@ test("version: preferences, then the same settings as last time, then the closes
 });
 
 test("episodes: next crosses seasons, specials last, up next follows the latest", () => {
-  const list = sortEpisodes([[0, 1], [2, 1], [1, 2], [1, 1]].map(([s, e]) => ({ s, e, name: "", versions: [] })));
+  const list = sortEpisodes([[0, 1], [2, 1], [1, 2], [1, 1]].map(([s, e]) => ({ s, e, name: "" })));
   assert.deepEqual(list.map((x) => `${x.s}.${x.e}`), ["1.1", "1.2", "2.1", "0.1"]);
   assert.equal(nextEpisode(list, 1, 2)?.s, 2);
   assert.equal(nextEpisode(list, 0, 1), null);
@@ -40,24 +41,44 @@ test("credits don't count", () => {
   assert.equal(isDone(0, 0), false);
 });
 
-test("provider answers become index rows and versions; the login is stored encrypted", async () => {
+test("the add-on's answers (real shapes, 2026-12-22)", () => {
+  const u = (id: number) => `https://filmai.in/api/stremio/get_file_link.php?authkey=K&file_id=${id}`;
+  const got = toStreams({
+    streams: [
+      { name: "anglų kalba", title: "orig. įgarsinimas\n❎ nemokama\n✅ matyta", url: u(1) },
+      { name: "liet. įgarsinimas", title: "mėg. įgarsinimas\n❎ nemokama\n⭐️ HD", url: u(2) },
+      { name: "liet. subtitrai", title: "orig. įgarsinimas\n⚪️ 8 tšk.\n⭐️⭐️ Full HD", url: u(3) },
+      { name: "rusų kalba", title: "prof. įgarsinimas\n❎ nemokama", url: u(4) },
+      { name: "no file", title: "", url: "https://filmai.in/shop" },
+    ],
+  }).map((x) => [x.fileId, x.lang, x.voice, x.quality, x.cost, x.opened].join(" "));
+  assert.deepEqual(got, ["1 en org sd 0 true", "2 lt meg hd 0 false", "3 ltsub org fhd 8 false", "4 ru pro sd 0 false"]);
+  const t = toTitle("movie", { id: "id-67993", name: "Ginčai per pūgą", imdb_id: "tt39316936", imdbRating: "5.7", genres: ["Komedijos", "Romantiniai"], year: "2026", description: "2026 m. IMDb 5.7. Komedijos, romantiniai. Varžovai leidyklos." });
+  assert.equal(t?.id, "m67993");
+  assert.equal(t?.plot, "Varžovai leidyklos.");
+  assert.equal(t?.imdb, "tt39316936");
+  assert.equal(toTitle("series", { id: "id-5", name: "N", genres: ["Film-Noir", "sci-fi & fantasy", "A (b)"], description: "IMDb 7. Film-noir, sci-fi & fantasy, a (b). Tekstas." })?.plot, "Tekstas.");
+  assert.equal(toTitle("movie", { id: "id-0", name: "⚠️ Neteisingas" }), null);
+  assert.equal(isWrongKey({ metas: [{ id: "id-0" }] }), true);
+  assert.deepEqual(toEpisodes({ videos: [{ season: 1, episode: 1, name: "S01E01" }, { season: 1, number: 2, name: "Two" }, { season: 1, episode: 1 }] }), [{ s: 1, e: 1, name: "" }, { s: 1, e: 2, name: "Two" }]);
+});
+
+test("the add-on address, however it is pasted; stored encrypted", async () => {
+  for (const a of ["https://filmai.in/stremio/K/manifest.json", " stremio://filmai.in/stremio/K/manifest.json ", "https://filmai.in/stremio/K"]) assert.equal(parseAddon(a), "https://filmai.in/stremio/K");
+  for (const a of ["", "filmai", "https://filmai.in/apps", "http://filmai.in/stremio/K/manifest.json"]) assert.equal(parseAddon(a), null);
   process.env.AUTH_SECRET ??= "test-secret";
-  const { toIndexRow, toDetail, parseProvider } = await import("../infrastructure/provider");
   const { seal, unseal } = await import("../infrastructure/secret");
-  const r = toIndexRow("movie", { stream_id: 67993, name: "Ginčai per pūgą (2026)", rating: "5.7", added: "1795615152", genre: "Komedijos" }, 0);
-  assert.equal(r?.id, "m67993");
-  assert.equal(r?.name, "Ginčai per pūgą");
-  assert.equal(r?.year, 2026);
-  assert.equal(toIndexRow("movie", { name: "x" }, 0), null);
-  const d = toDetail("series", { info: {}, episodes: { "1": [{ season: 1, episode_num: "2", title: "B", info: { versions: [{ file_id: 9, lang: "lt", quality: "HD", size_bytes: "5" }] } }, { season: 1, episode_num: 1, info: [] }] } });
-  assert.deepEqual(d.episodes.map((x) => x.e), [1, 2]);
-  assert.deepEqual(d.episodes[1].versions[0], { fileId: "9", lang: "lt", voice: "", quality: "hd", size: 5, added: null });
-  assert.equal(toDetail("series", { episodes: [] }).episodes.length, 0);
-  const sealed = seal("pass word");
-  assert.ok(!sealed.includes("pass"));
-  assert.equal(unseal(sealed), "pass word");
-  assert.equal(parseProvider({ server: "filmai.in", username: "a", password: "b", addon: "stremio://x.test/stremio/K/manifest.json" }).addon, "https://x.test/stremio/K");
-  assert.throws(() => parseProvider({ server: "filmai.in", username: "a", password: "b", addon: "https://x.test/" }));
+  assert.ok(!seal("pass word").includes("pass"));
+  assert.equal(unseal(seal("pass word")), "pass word");
+});
+
+test("a name from an assistant picks the right year", () => {
+  const t = (id: string, year: number) => ({ ...toTitle("movie", { id: `id-${id}`, name: "X", year })! });
+  assert.equal(matchName([t("1", 1999), t("2", 2010)], 2010)?.id, "m2");
+  assert.equal(matchName([t("1", 2011)], 2010)?.id, "m1");
+  assert.equal(matchName([t("1", 1999)], 2010), null);
+  assert.equal(matchName([t("1", 1999), t("2", 0)], 2010)?.id, "m2", "a series without a year still counts");
+  assert.equal(matchName([t("1", 1999)], null)?.id, "m1");
 });
 
 test("tags: no doubles whatever the case, # and commas are fine", () => {

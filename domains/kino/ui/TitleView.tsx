@@ -1,9 +1,10 @@
 "use client";
 import { useEffect, useMemo, useState } from "react";
 import { cleanTags, hasTag, pickVersion, upNext, watchKey } from "../domain/logic";
-import type { Bookmark, Detail, Episode, Title, Version, Watch } from "../domain/types";
-import { loadDetail, loadLinks, type Link, type State } from "./client";
-import { clock, episodeCode, langName, qualityName, sizeName, versionName, voiceName } from "./format";
+import type { Bookmark, Detail, Episode, Stream, Title, Watch } from "../domain/types";
+import { loadDetail, loadStreams } from "./addon";
+import { call, type State } from "./client";
+import { clock, costName, episodeCode, langName, qualityName, versionName, voiceName } from "./format";
 import type { PlayRequest } from "./Player";
 import { allTags } from "./tags";
 
@@ -16,25 +17,42 @@ interface Props {
 }
 
 export function TitleView({ id, state, bookmark, watched, play }: Props) {
-  const [data, setData] = useState<{ title: Title; detail: Detail } | null>(null);
+  const [found, setFound] = useState<Title | null>(null);
+  const [d, setDetail] = useState<Detail | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [tries, setTries] = useState(0);
   const [picked, setPicked] = useState<{ s: number; e: number } | null>(null);
+  const { addon } = state;
+  const known = state.titles.find((x) => x.id === id) ?? null;
+  const t = found ?? known;
 
   useEffect(() => {
     let on = true;
     window.scrollTo(0, 0);
-    loadDetail(id).then(
-      (d) => on && (setData(d), setError(null)),
+    if (!known)
+      call<{ title: Title }>(`title/${id}`).then(
+        (r) => on && setFound(r.title),
+        (e: Error) => on && setError(e.message),
+      );
+    return () => {
+      on = false;
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- once per title; `known` appears when it is bookmarked
+  }, [id, tries]);
+
+  useEffect(() => {
+    if (!t || !addon) return;
+    let on = true;
+    loadDetail(addon, t).then(
+      (x) => on && (setDetail(x), setError(null)),
       (e: Error) => on && setError(e.message),
     );
     return () => {
       on = false;
     };
-  }, [id, tries]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- the title object changes with every sync, its id doesn't
+  }, [t?.id, addon, tries]);
 
-  const t = data?.title ?? state.titles.find((x) => x.id === id) ?? null;
-  const d = data?.detail;
   const mark = state.bookmarks.find((b) => b.titleId === id);
   const mine = useMemo(() => state.watch.filter((w) => w.titleId === id), [state.watch, id]);
   const latest = mine[0] ?? null;
@@ -57,7 +75,7 @@ export function TitleView({ id, state, bookmark, watched, play }: Props) {
           <div>
             <h1>{t.name}</h1>
             {t.originalName && t.originalName !== t.name && <p className="k-orig">{t.originalName}</p>}
-            <p className="k-meta">{[t.year, d?.minutes ? `${d.minutes} min` : null, t.rating ? `IMDb ${t.rating.toFixed(1)}` : null, d?.country].filter(Boolean).join(" · ")}</p>
+            <p className="k-meta">{[t.year, d?.minutes, t.rating ? `IMDb ${t.rating.toFixed(1)}` : null].filter(Boolean).join(" · ")}</p>
             <p className="k-meta">{t.genres}</p>
             <button className={mark ? "k-btn k-on" : "k-btn"} aria-pressed={Boolean(mark)} onClick={() => bookmark(t, mark ? null : {})}>
               {mark ? "Bookmarked" : "Bookmark"}
@@ -65,14 +83,15 @@ export function TitleView({ id, state, bookmark, watched, play }: Props) {
           </div>
         </header>
       )}
-      {t && mark && <Tags key={id} mark={mark} known={allTags(state.bookmarks).map(([x]) => x)} save={(tags) => bookmark(t, { tags })} />}
+      {t && mark && <Tags key={`tags-${id}`} mark={mark} known={allTags(state.bookmarks).map(([x]) => x)} save={(tags) => bookmark(t, { tags })} />}
       {mark?.note && <p className="k-note">{mark.note}</p>}
       {error && (
         <p className="k-error" role="alert">
           {error} <button onClick={() => setTries(tries + 1)}>Try again</button>
         </p>
       )}
-      {t && d && t.kind === "movie" && <Versions key={id} t={t} list={d.versions} ep={null} episodes={[]} last={latest} saved={byKey.get(id) ?? null} state={state} watched={watched} play={play} />}
+      {t && !addon && <p className="k-hint">Connect filmai.in in <a href="#/settings">Settings</a> to play.</p>}
+      {t && t.kind === "movie" && <Versions key={`film-${id}`} t={t} ep={null} episodes={[]} last={latest} saved={byKey.get(id) ?? null} state={state} watched={watched} play={play} />}
       {t && d && ep && (
         <>
           {seasons.length > 1 && (
@@ -87,7 +106,7 @@ export function TitleView({ id, state, bookmark, watched, play }: Props) {
               ))}
             </select>
           )}
-          <Versions key={`${ep.s}-${ep.e}`} t={t} list={ep.versions} ep={ep} episodes={d.episodes} last={latest} saved={byKey.get(watchKey(id, ep.s, ep.e)) ?? null} state={state} watched={watched} play={play} />
+          <Versions key={`${ep.s}-${ep.e}`} t={t} ep={ep} episodes={d.episodes} last={latest} saved={byKey.get(watchKey(id, ep.s, ep.e)) ?? null} state={state} watched={watched} play={play} />
           <h2>{season ? `Season ${season}` : "Specials"}</h2>
           <ol className="k-eps">
             {d.episodes.filter((x) => x.s === season).map((x) => {
@@ -107,7 +126,6 @@ export function TitleView({ id, state, bookmark, watched, play }: Props) {
       )}
       {t && d && t.kind === "series" && !d.episodes.length && <p className="k-hint">filmai.in lists no episodes for this series yet.</p>}
       {(d?.plot || t?.plot) && <p className="k-plot">{d?.plot || t?.plot}</p>}
-      {d?.director && <p className="k-people">Director: {d.director}</p>}
       {d?.cast && <p className="k-people">Cast: {d.cast}</p>}
       {d?.imdb && (
         <p className="k-people">
@@ -156,15 +174,14 @@ function Tags({ mark, known, save }: { mark: Bookmark; known: string[]; save: (t
 
 interface VProps extends Pick<Props, "state" | "watched" | "play"> {
   t: Title;
-  list: Version[];
   ep: Episode | null;
   episodes: Episode[];
   last: Watch | null; // the version used last in this title: same settings again
   saved: Watch | null; // where this film or episode stopped
 }
 
-function Versions({ t, list, ep, episodes, last, saved, state, watched, play }: VProps) {
-  const [links, setLinks] = useState<Map<string, Link> | null>(null);
+function Versions({ t, ep, episodes, last, saved, state, watched, play }: VProps) {
+  const [list, setList] = useState<Stream[] | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [tries, setTries] = useState(0);
   const { addon } = state;
@@ -174,8 +191,8 @@ function Versions({ t, list, ep, episodes, last, saved, state, watched, play }: 
   useEffect(() => {
     if (!addon) return;
     let on = true;
-    loadLinks(addon, t.id, s, e).then(
-      (l) => on && (setLinks(l), setError(null)),
+    loadStreams(addon, t.id, s, e).then(
+      (l) => on && (setList(l), setError(null)),
       (err: Error) => on && setError(err.message),
     );
     return () => {
@@ -183,18 +200,14 @@ function Versions({ t, list, ep, episodes, last, saved, state, watched, play }: 
     };
   }, [addon, t.id, s, e, tries]);
 
-  const best = pickVersion(links ? list.filter((v) => links.has(v.fileId)) : list, state.prefs, last);
+  const best = pickVersion(list ?? [], state.prefs, last);
   const key = watchKey(t.id, s, e);
   const resume = saved && !saved.done && saved.pos > 30 ? saved.pos : 0;
-  const start = (v: Version, pos: number) => {
-    const link = links?.get(v.fileId);
-    if (link) play({ title: t, episode: ep, episodes, version: v, url: link.url, pos });
-  };
+  const start = (version: Stream, pos: number) => play({ title: t, episode: ep, episodes, version, pos });
   const setDone = (done: boolean) =>
     watched(t, { key, season: s, episode: e, pos: 0, dur: saved?.dur ?? 0, done, lang: saved?.lang ?? last?.lang ?? null, voice: saved?.voice ?? last?.voice ?? null, quality: saved?.quality ?? last?.quality ?? null }, !done);
 
-  if (!addon) return <p className="k-hint">Connect filmai.in in <a href="#/settings">Settings</a> to play.</p>;
-  if (!list.length) return <p className="k-hint">filmai.in lists no files for this one yet.</p>;
+  if (!addon) return null;
   return (
     <section>
       {ep && (
@@ -203,12 +216,9 @@ function Versions({ t, list, ep, episodes, last, saved, state, watched, play }: 
         </p>
       )}
       {best && (
-        <button className="k-play" disabled={!links} onClick={() => start(best, resume)}>
-          <b>{!links && !error ? "Getting links…" : resume ? `Continue from ${clock(resume)}` : ep ? `Play ${episodeCode(ep.s, ep.e)}` : "Play"}</b>
-          <span>
-            {versionName(best)}
-            {best.size ? `, ${sizeName(best.size)}` : ""}
-          </span>
+        <button className="k-play" onClick={() => start(best, resume)}>
+          <b>{resume ? `Continue from ${clock(resume)}` : ep ? `Play ${episodeCode(ep.s, ep.e)}` : "Play"}</b>
+          <span>{versionName(best)}</span>
         </button>
       )}
       <div className="k-actions">
@@ -220,28 +230,27 @@ function Versions({ t, list, ep, episodes, last, saved, state, watched, play }: 
           {error} <button onClick={() => setTries(tries + 1)}>Try again</button>
         </p>
       )}
-      <h2>
-        All versions <span>{list.length}</span>
-      </h2>
+      {!list && !error && <p className="k-hint">Getting versions…</p>}
+      {list && !list.length && <p className="k-hint">filmai.in lists no files for this one yet.</p>}
+      {list && list.length > 0 && (
+        <h2>
+          All versions <span>{list.length}</span>
+        </h2>
+      )}
       <ul className="k-versions">
-        {list.map((v) => {
-          const link = links?.get(v.fileId);
-          return (
+        {list?.map((v) => (
             <li key={v.fileId}>
-              <button disabled={!link} onClick={() => start(v, resume)} aria-label={`Play ${versionName(v)}, ${voiceName(v.voice)}`}>
+              <button onClick={() => start(v, resume)} aria-label={`Play ${versionName(v)}, ${voiceName(v.voice)}`}>
                 <span>
                   <b>{langName(v.lang)}</b>
-                  <small>{[voiceName(v.voice), link?.note].filter(Boolean).join(" · ")}</small>
-                  {links && !link && <small>Not available to play</small>}
+                  <small>{[voiceName(v.voice), costName(v)].filter(Boolean).join(" · ")}</small>
                 </span>
                 <span className="k-right">
                   <b>{qualityName(v.quality)}</b>
-                  <small>{sizeName(v.size)}</small>
                 </span>
               </button>
             </li>
-          );
-        })}
+        ))}
       </ul>
     </section>
   );
