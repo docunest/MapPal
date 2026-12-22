@@ -34,6 +34,10 @@ export function cleanTags(raw: unknown): string[] {
 }
 export const hasTag = (tags: string[], tag: string) => tags.some((t) => t.toLowerCase() === tag.trim().replace(/^#+/, "").toLowerCase());
 
+/** Suggestions wait under this tag until the owner has looked at them. */
+export const REVIEW = "to review";
+export const withoutReview = (tags: string[]) => tags.filter((t) => !hasTag([REVIEW], t));
+
 const QUALITY = ["sd", "hd", "fhd", "4k"];
 const rank = (q: string | null | undefined) => QUALITY.indexOf(String(q ?? "").toLowerCase());
 

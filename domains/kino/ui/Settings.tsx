@@ -1,12 +1,12 @@
 "use client";
 import { useState } from "react";
 import { parseAddon } from "../domain/addon";
-import type { Prefs } from "../domain/types";
+import type { Prefs, Title } from "../domain/types";
 import { checkAddon, pullNew } from "./addon";
 import { call, type State } from "./client";
 import { langName, qualityName } from "./format";
 
-export function Settings({ state, reload, setPrefs }: { state: State; reload: () => Promise<void>; setPrefs: (p: Prefs) => void }) {
+export function Settings({ state, reload, setPrefs, unban }: { state: State; unban: (t: Title) => void; reload: () => Promise<void>; setPrefs: (p: Prefs) => void }) {
   const [address, setAddress] = useState("");
   const [open, setOpen] = useState(!state.addon);
   const [msg, setMsg] = useState<{ ok: boolean; text: string } | null>(null);
@@ -91,6 +91,29 @@ export function Settings({ state, reload, setPrefs }: { state: State; reload: ()
           </select>
         </label>
       </section>
+      {state.banned.length > 0 && (
+        <section>
+          <h2>
+            Banned <span>{state.banned.length}</span>
+          </h2>
+          <p>Claude never suggests these again.</p>
+          <ul className="k-wishes">
+            {state.banned.map((id) => {
+              const t = state.titles.find((x) => x.id === id);
+              return (
+                t && (
+                  <li key={id}>
+                    <a href={`#/t/${id}`}>
+                      {t.name} {t.year ? `(${t.year})` : ""}
+                    </a>
+                    <button onClick={() => unban(t)}>Allow again</button>
+                  </li>
+                )
+              );
+            })}
+          </ul>
+        </section>
+      )}
       <section>
         <h2>Index</h2>
         <p>

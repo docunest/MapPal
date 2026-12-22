@@ -10,10 +10,11 @@ export interface State {
   titles: Title[];
   wishes: Wish[];
   addon: string | null;
+  banned: string[]; // never suggest these again
 }
 
 // The number goes up when State changes shape, so an older saved copy is never read (this crashed the page once).
-const KEY = { token: "kino.token", state: "kino.state.2", outbox: "kino.outbox" };
+const KEY = { token: "kino.token", state: "kino.state.3", outbox: "kino.outbox" };
 const get = (k: string) => {
   try {
     return localStorage.getItem(k);

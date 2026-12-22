@@ -14,8 +14,10 @@ export async function agentSearch(a: Record<string, unknown>) {
   const p = new URLSearchParams();
   for (const [from, to] of [["query", "q"], ["kind", "kind"], ["genre", "genre"], ["year_from", "from"], ["year_to", "to"], ["min_rating", "rating"], ["sort", "sort"], ["offset", "offset"], ["limit", "limit"]]) if (a[from] != null) p.set(to, String(a[from]));
   if (Array.isArray(a.plot_words)) for (const w of a.plot_words) p.append("word", String(w));
-  const r = await searchTitles(p);
-  return `${r.total} found, ${r.titles.length} shown\n${r.titles.map((t) => line(t, a.full ? 2000 : 220)).join("\n")}`;
+  const [r, banned] = await Promise.all([searchTitles(p), repo.listBanned()]);
+  const ok = r.titles.filter((t) => !banned.includes(t.id));
+  const hidden = r.titles.length - ok.length;
+  return `${r.total} found, ${ok.length} shown${hidden ? ` (${hidden} banned by the owner left out)` : ""}\n${ok.map((t) => line(t, a.full ? 2000 : 220)).join("\n")}`;
 }
 
 /** "Inception (2010)" → name and year. */
@@ -29,12 +31,13 @@ export async function agentFind(a: Record<string, unknown>) {
   const names = (Array.isArray(a.names) ? a.names : []).filter((x): x is string => typeof x === "string" && x.trim().length > 1).slice(0, 40);
   if (!names.length) throw new BadRequest("names is empty");
   const out: string[] = [];
+  const banned = new Set(await repo.listBanned());
   for (const raw of names) {
     const { name, year } = nameYear(raw);
     const { titles } = await repo.findTitles({ q: name, yearFrom: year ? year - 1 : undefined, yearTo: year ? year + 1 : undefined, limit: 100 });
     const exact = (t: Title) => [t.name, t.originalName ?? ""].some((n) => searchKey(n) === searchKey(name));
     titles.sort((x, y) => Number(exact(y)) - Number(exact(x)));
-    out.push(`${raw}:\n${titles.length ? titles.slice(0, 6).map((t) => `  ${line(t, 100)}`).join("\n") : "  not under this name in the index"}`);
+    out.push(`${raw}:\n${titles.length ? titles.slice(0, 6).map((t) => `  ${banned.has(t.id) ? "[BANNED by the owner] " : ""}${line(t, 100)}`).join("\n") : "  not under this name in the index"}`);
   }
   return out.join("\n");
 }
@@ -66,30 +69,37 @@ export async function agentBookmark(a: Record<string, unknown>, by: string) {
   const wished = named.length ? await wish(named, shared, by) : 0;
   const known = new Set((await repo.getTitles(items.map((x) => String(x.id)).filter((id) => parseTitleId(id)))).map((t) => t.id));
   const old = new Map((await repo.listBookmarks()).map((m) => [m.titleId, m]));
+  const banned = new Set(await repo.listBanned());
   const at = new Date();
-  let n = 0;
+  const writes: repo.BookmarkWrite[] = [];
+  const skipped: string[] = [];
   for (const x of items) {
     const titleId = String(x.id);
     const was = old.get(titleId);
     if (!known.has(titleId) || (mode !== "add" && !was)) continue;
+    if (banned.has(titleId)) {
+      skipped.push(titleId);
+      continue;
+    }
     const given = [...shared, ...cleanTags(x.tags)];
     const tags = mode === "delete" ? undefined : mode === "remove_tags" ? (was?.tags ?? []).filter((t) => !hasTag(given, t)) : cleanTags([...(mode === "add" ? (was?.tags ?? []) : []), ...given]);
     // A bookmark that was removed earlier starts clean instead of getting its old note back.
     const note = typeof x.note === "string" ? x.note.trim().slice(0, 500) : was ? undefined : "";
-    await repo.putBookmark({ titleId, tags, note, addedBy: by, removed: mode === "delete", at });
-    n++;
+    writes.push({ titleId, tags, note, addedBy: by, removed: mode === "delete", at });
   }
+  await repo.putBookmarks(writes);
+  const n = writes.length;
   const bad = items.map((x) => String(x.id)).filter((id) => !known.has(id));
   const did = { add: "Bookmarked", set_tags: "Retagged", remove_tags: "Untagged", delete: "Removed" }[mode];
-  return `${did} ${n}${shared.length && mode !== "delete" ? ` (${shared.join(", ")})` : ""}.${mode !== "add" && n < items.length - bad.length ? ` ${items.length - bad.length - n} were not bookmarked.` : ""}${bad.length ? ` Not in the index: ${bad.join(", ")}` : ""}${wished ? ` ${wished} left by name: Kino looks them up on filmai.in the next time the owner opens it; filmai_library then shows which were not found.` : ""}`;
+  return `${did} ${n}${shared.length && mode !== "delete" ? ` (${shared.join(", ")})` : ""}.${mode !== "add" && n < items.length - bad.length - skipped.length ? ` ${items.length - bad.length - skipped.length - n} were not bookmarked.` : ""}${skipped.length ? ` Banned by the owner, left alone: ${skipped.join(", ")}.` : ""}${bad.length ? ` Not in the index: ${bad.join(", ")}` : ""}${wished ? ` ${wished} left by name: Kino looks them up on filmai.in the next time the owner opens it; filmai_library then shows which were not found.` : ""}`;
 }
 
 export async function agentLibrary(a: Record<string, unknown> = {}) {
-  const [all, watch, wishes] = await Promise.all([repo.listBookmarks(), repo.listWatch(), repo.getWishes()]);
+  const [all, watch, wishes, banned] = await Promise.all([repo.listBookmarks(), repo.listWatch(), repo.getWishes(), repo.listBanned()]);
   const tag = typeof a.tag === "string" && a.tag.trim() ? a.tag : null;
   const marks = tag ? all.filter((m) => hasTag(m.tags, tag)) : all;
   const seen = tag ? [] : watch.slice(0, 500);
-  const name = new Map((await repo.getTitles([...new Set([...marks.map((m) => m.titleId), ...seen.map((w) => w.titleId)])])).map((t) => [t.id, `${t.name}${t.originalName && t.originalName !== t.name ? ` / ${t.originalName}` : ""} (${t.year ?? "?"})`]));
+  const name = new Map((await repo.getTitles([...new Set([...marks.map((m) => m.titleId), ...seen.map((w) => w.titleId), ...(tag ? [] : banned)])])).map((t) => [t.id, `${t.name}${t.originalName && t.originalName !== t.name ? ` / ${t.originalName}` : ""} (${t.year ?? "?"})`]));
   const done = new Set(watch.filter((w) => w.done).map((w) => w.titleId));
   const counts = new Map<string, number>();
   for (const t of all.flatMap((m) => m.tags)) counts.set(t, (counts.get(t) ?? 0) + 1);
@@ -98,6 +108,7 @@ export async function agentLibrary(a: Record<string, unknown> = {}) {
     `Bookmarks${tag ? ` tagged ${tag}` : ""} (${marks.length}): id | name | tags | note`,
     ...marks.map((m) => `${m.titleId} | ${name.get(m.titleId) ?? "?"}${done.has(m.titleId) ? " [watched]" : ""} | ${m.tags.join(", ") || "-"} | ${m.note || "-"}`),
     ...(wishes.length ? [`Asked for by name (${wishes.length})`, ...wishes.map((w) => `${w.name} (${w.year ?? "?"}) | ${w.missing ? "NOT FOUND on filmai.in" : "waiting until Kino is opened"}`)] : []),
+    ...(tag || !banned.length ? [] : [`Banned, never suggest (${banned.length}): ${banned.map((id) => `${id} ${name.get(id) ?? "?"}`).join("; ")}`]),
     ...(tag ? [] : [`Watch history (${watch.length}, newest first)`, ...seen.map((w) => `${w.key} | ${name.get(w.titleId) ?? "?"} | ${w.done ? "finished" : `${Math.round(w.pos / 60)} of ${Math.round(w.dur / 60)} min`}`)]),
   ].join("\n");
 }

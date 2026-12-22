@@ -26,12 +26,12 @@ Base `https://<MapPal host>/api/kino`, headers `Authorization: Bearer <device to
 
 | Call | What |
 |---|---|
-| `GET state` | `bookmarks[] {titleId,tags[],note,addedBy,createdAt}`, `watch[]`, `prefs {langs[],quality}`, `titles[]` for those, `stats`, `wishes[]`, `addon` (add-on address without `/manifest.json`, or null) |
+| `GET state` | `bookmarks[] {titleId,tags[],note,addedBy,createdAt}`, `watch[]`, `prefs {langs[],quality}`, `titles[]` for those, `stats`, `wishes[]`, `addon` (add-on address without `/manifest.json`, or null), `banned[]` (title ids never to suggest). Bookmarks tagged `to review` are suggestions the owner has not looked at: keep them out of the normal list |
 | `GET titles?q&kind&genre&word&from&to&rating&sort&offset&limit` | Index search, `{total,titles[]}`, Lithuanian names mostly. `kind` movie or series, `sort` new, rating or year, `limit` ≤ 200 |
 | `GET title/<id>` | `{title}` from the index |
 | `POST index/import` | `{rows[], echo?}`: titles read from the add-on; answers how many were new, with `echo` also the stored titles |
 | `POST index/done`, `POST wishes` | After looking for new titles; after looking up a name an assistant left. See `ui/addon.ts` |
-| `POST bookmarks` | `{titleId, tags?, note?, removed?, at}` |
+| `POST bookmarks` | `{titleId, tags?, note?, removed?, banned?, at}`; `banned: true` also removes it, any later write without it lifts the ban |
 | `POST watch` | one row or `{items:[…]}`: `{key,pos,dur,done,removed?,lang,voice,quality,updatedAt}` |
 | `POST prefs` | `{langs[], quality}` |
 

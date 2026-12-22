@@ -18,6 +18,8 @@ Alive: `/api/kino/health` (public: counts only).
 - **Index:** `kino_title`, about 41,000 rows, loaded once from a dump (`filmai_import`). The phone adds new titles once a day;
   the add-on's lists reach back about 5,000 films, so a complete rebuild needs a new dump from a home computer.
 - **Names left by assistants** (`wishes`): the phone finds them with filmai.in's search, which knows original titles.
+- **Review:** bookmarks tagged `to review` are suggestions. They stay out of My films and show as swipe cards at `#/review`
+  (keep, drop, ban, watched, undo). **Banned** = `kino_bookmark.banned` (always also `removed`); assistants can't bookmark those.
 - **Sync:** `updatedAt`, last write wins. The phone keeps a copy and queues changes while offline (`ui/client.ts`).
 - **Same settings:** `domain/logic.ts` `pickVersion`: last language, then voice, then quality, else the preferences.
 - Opening a file counts toward the account's daily limit, so nothing opens before Play is pressed. Listing is free.

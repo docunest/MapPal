@@ -37,6 +37,10 @@ No places pull, usage percentage or cost log is needed for any of this.
   own language ("kids", "Friday", "with Mum"). Capital letters don't matter.
 - `mode`: `add` (default, keeps the tags already there), `set_tags`, `remove_tags`, `delete` (removes the
   bookmark). Use `delete` only for titles the user named or clearly described.
+- **Suggestions the user hasn't picked one by one** get the tag `to review`. Kino shows them as swipe cards (keep, drop, ban,
+  watched) and takes the tag off when kept. Send them to Kino, "Review suggestions".
+- **Banned titles** are listed by `filmai_library`. Never suggest them; the tool refuses to bookmark them. Only the user can lift
+  a ban, in Kino.
 - `note`: one short line on why it fits; the app shows it under the poster.
 
 ## New titles (refreshing the index)

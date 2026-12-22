@@ -147,5 +147,9 @@ export const MIGRATIONS: ReadonlyArray<{ name: string; sql: string }> = [
   {
     "name": "20261222150000_kino_size",
     "sql": "-- File sizes per title: {\"<file id>\": megabytes}. Read from Xtream by a script on a home computer.\nCREATE TABLE \"kino_size\" (\n    \"title_id\" TEXT NOT NULL,\n    \"sizes\" JSONB NOT NULL DEFAULT '{}',\n    \"checked_at\" TIMESTAMP(3),\n    \"wanted_at\" TIMESTAMP(3),\n    CONSTRAINT \"kino_size_pkey\" PRIMARY KEY (\"title_id\")\n);\nALTER TABLE \"kino_size\" ENABLE ROW LEVEL SECURITY;\n"
+  },
+  {
+    "name": "20261222200000_kino_banned",
+    "sql": "-- Titles the owner never wants suggested again. A banned row is always \"removed\" too, so older clients just don't see it.\nALTER TABLE \"kino_bookmark\" ADD COLUMN \"banned\" BOOLEAN NOT NULL DEFAULT false;\n"
   }
 ];

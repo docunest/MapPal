@@ -12,10 +12,10 @@ const when = (v: unknown) => new Date(Math.min(Date.now(), Number(v) > 0 ? Numbe
 
 /** Everything the phone keeps for offline use: bookmarks, history and the titles they point at. */
 export async function getState() {
-  const [bookmarks, watch, prefs, stats, addon, wishes] = await Promise.all([repo.listBookmarks(), repo.listWatch(), repo.getPrefs(), repo.indexStats(), loadAddon(), repo.getWishes()]);
-  const titles = await repo.getTitles([...new Set([...bookmarks.map((b) => b.titleId), ...watch.map((w) => w.titleId)])]);
+  const [bookmarks, watch, prefs, stats, addon, wishes, banned] = await Promise.all([repo.listBookmarks(), repo.listWatch(), repo.getPrefs(), repo.indexStats(), loadAddon(), repo.getWishes(), repo.listBanned()]);
+  const titles = await repo.getTitles([...new Set([...bookmarks.map((b) => b.titleId), ...watch.map((w) => w.titleId), ...banned])]);
   // The phone talks to filmai.in itself, so it needs the address.
-  return { bookmarks, watch, prefs, stats, titles, wishes, addon };
+  return { bookmarks, watch, prefs, stats, titles, wishes, addon, banned };
 }
 
 export function searchTitles(p: URLSearchParams) {
@@ -86,7 +86,8 @@ export async function settleWish(b: Record<string, unknown>) {
   const wish = wishes.find((w) => sameWish(w, ref));
   if (!wish) return { ok: true };
   const titleId = String(b.titleId ?? "");
-  if (parseTitleId(titleId) && (await repo.getTitle(titleId))) {
+  if (parseTitleId(titleId) && (await repo.listBanned()).includes(titleId)) await repo.setWishes(wishes.filter((w) => w !== wish));
+  else if (parseTitleId(titleId) && (await repo.getTitle(titleId))) {
     const old = (await repo.listBookmarks()).find((m) => m.titleId === titleId);
     await repo.putBookmark({ titleId, tags: cleanTags([...(old?.tags ?? []), ...wish.tags]), note: wish.note || (old ? undefined : ""), addedBy: wish.by, removed: false, at: new Date() });
     await repo.setWishes(wishes.filter((w) => w !== wish));
@@ -98,7 +99,8 @@ export async function settleWish(b: Record<string, unknown>) {
 export async function putBookmark(b: Record<string, unknown>, by = "me") {
   const titleId = String(b.titleId ?? "");
   if (!parseTitleId(titleId)) throw new BadRequest("Unknown title.");
-  await repo.putBookmark({ titleId, tags: b.tags === undefined ? undefined : cleanTags(b.tags), note: text(b.note, 500), addedBy: by, removed: b.removed === true, at: when(b.at) });
+  const banned = b.banned === true;
+  await repo.putBookmark({ titleId, tags: b.tags === undefined ? undefined : cleanTags(b.tags), note: text(b.note, 500), addedBy: by, removed: banned || b.removed === true, banned, at: when(b.at) });
   return { ok: true };
 }
 

@@ -88,3 +88,26 @@
 .k-wishes { list-style: none; margin: 0; padding: 0; }
 .k-wishes li { display: flex; justify-content: space-between; align-items: center; gap: 12px; min-height: 44px; border-bottom: 1px solid var(--line); }
 .k-wishes button { background: none; border: 0; min-height: 44px; color: var(--accent); }
+.kino .k-btn.k-banned { color: var(--bad); border-color: var(--bad); }
+.kino .k-review-link { display: flex; justify-content: space-between; align-items: center; min-height: 56px; padding: 0 16px; border-radius: 12px; background: var(--card); border: 1px solid var(--accent); text-decoration: none; }
+.k-review { overflow-x: clip; display: flex; flex-direction: column; min-height: calc(100dvh - 72px - env(safe-area-inset-top) - env(safe-area-inset-bottom)); }
+.k-review-top { display: flex; justify-content: space-between; align-items: center; gap: 20px; }
+.k-review-top .k-back { flex: none; }
+.k-review .k-tags { flex: none; }
+.k-swipe { flex: 1; touch-action: pan-y; user-select: none; -webkit-user-select: none; transition: transform .2s; }
+.k-swipe-poster { position: relative; height: min(36dvh, 420px); display: grid; place-items: center; border-radius: 12px; overflow: hidden; background: var(--card); }
+.k-swipe-poster img { height: 100%; max-width: 100%; object-fit: contain; pointer-events: none; }
+.k-swipe-poster strong { position: absolute; top: 14px; padding: 6px 14px; border-radius: 8px; background: #101114e6; font-size: 22px; }
+.k-yes { left: 14px; color: #9fd8a4; }
+.k-no { right: 14px; color: var(--bad); }
+.k-swipe h1 { font-size: 22px; margin: 12px 0 2px; }
+.k-swipe .k-plot { margin: 8px 0; color: var(--dim); font-size: 15px; display: -webkit-box; -webkit-line-clamp: 4; -webkit-box-orient: vertical; overflow: hidden; }
+.k-why { margin: 6px 0; }
+.k-langs { margin: 4px 0; font-size: 15px; color: #9fd8a4; }
+.k-langs.k-nolt { color: var(--accent); }
+.k-choices { position: sticky; bottom: calc(54px + env(safe-area-inset-bottom)); display: flex; gap: 8px; padding: 10px 0; background: var(--bg); }
+.k-choices button { flex: 1; min-height: 52px; padding: 0 4px; border-radius: 12px; border: 1px solid var(--line); background: var(--card); font-weight: 600; }
+.kino .k-choices .k-keep { background: var(--accent); border-color: var(--accent); color: #191204; }
+.k-undo { min-width: 0; display: flex; justify-content: flex-end; align-items: center; gap: 12px; min-height: 44px; margin: 0; color: var(--dim); font-size: 14px; }
+.k-undo span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.k-undo button { flex: none; background: none; border: 0; min-height: 44px; color: var(--accent); }

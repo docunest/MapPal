@@ -1183,6 +1183,7 @@ model KinoBookmark {
   note      String   @default("")
   addedBy   String   @default("me") @map("added_by")
   removed   Boolean  @default(false)
+  banned    Boolean  @default(false) // never suggest again; always removed too
   createdAt DateTime @default(now()) @map("created_at")
   updatedAt DateTime @map("updated_at")
 

@@ -1,6 +1,6 @@
 "use client";
 import { useEffect, useMemo, useRef, useState } from "react";
-import { cleanTags, hasTag, pickVersion, upNext, watchKey } from "../domain/logic";
+import { cleanTags, hasTag, pickVersion, REVIEW, upNext, watchKey, withoutReview } from "../domain/logic";
 import type { Bookmark, Detail, Episode, Stream, Title, Watch } from "../domain/types";
 import { loadDetail, loadStreams } from "./addon";
 import { call, type State } from "./client";
@@ -12,11 +12,12 @@ interface Props {
   id: string;
   state: State;
   bookmark: (t: Title, patch: Partial<Bookmark> | null) => void;
+  ban: (t: Title) => void;
   watched: (t: Title, w: Omit<Watch, "updatedAt" | "titleId">, removed?: boolean) => void;
   play: (r: PlayRequest) => void;
 }
 
-export function TitleView({ id, state, bookmark, watched, play }: Props) {
+export function TitleView({ id, state, bookmark, ban, watched, play }: Props) {
   const [found, setFound] = useState<Title | null>(null);
   const [d, setDetail] = useState<Detail | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -57,6 +58,8 @@ export function TitleView({ id, state, bookmark, watched, play }: Props) {
   }, [t?.id, addon, tries]);
 
   const mark = state.bookmarks.find((b) => b.titleId === id);
+  const review = mark && hasTag(mark.tags, REVIEW);
+  const banned = state.banned.includes(id);
   const mine = useMemo(() => state.watch.filter((w) => w.titleId === id), [state.watch, id]);
   const latest = mine[0] ?? null;
   const byKey = useMemo(() => new Map(mine.map((w) => [w.key, w])), [mine]);
@@ -80,9 +83,19 @@ export function TitleView({ id, state, bookmark, watched, play }: Props) {
             {t.originalName && t.originalName !== t.name && <p className="k-orig">{t.originalName}</p>}
             <p className="k-meta">{[t.year, d?.minutes, t.rating ? `IMDb ${t.rating.toFixed(1)}` : null].filter(Boolean).join(" · ")}</p>
             <p className="k-meta">{t.genres}</p>
-            <button className={mark ? "k-btn k-on" : "k-btn"} aria-pressed={Boolean(mark)} onClick={() => bookmark(t, mark ? null : {})}>
-              {mark ? "Bookmarked" : "Bookmark"}
+            {review ? (
+              <button className="k-btn" onClick={() => bookmark(t, { tags: withoutReview(mark.tags) })}>
+                Keep
+              </button>
+            ) : (
+              <button className={mark ? "k-btn k-on" : "k-btn"} aria-pressed={Boolean(mark)} onClick={() => bookmark(t, mark ? null : {})}>
+                {mark ? "Bookmarked" : "Bookmark"}
+              </button>
+            )}{" "}
+            <button className={banned ? "k-btn k-banned" : "k-btn"} aria-pressed={banned} onClick={() => (banned ? bookmark(t, null) : ban(t))}>
+              {banned ? "Banned" : "Ban"}
             </button>
+            {banned && <p className="k-meta">Never suggested again. Tap to undo.</p>}
           </div>
         </header>
       )}

@@ -1,11 +1,12 @@
 "use client";
 import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
-import { hasTag } from "../domain/logic";
+import { hasTag, REVIEW } from "../domain/logic";
 import type { Bookmark, Title, Watch } from "../domain/types";
 import { pullNew, searchAddon, settleWishes } from "./addon";
 import { cachedState, cacheState, call, flush, HttpError, pending, send, takeToken, updateIfStale, type State } from "./client";
 import { clock, episodeCode } from "./format";
 import { Player, type PlayRequest } from "./Player";
+import { Review } from "./Review";
 import { Settings } from "./Settings";
 import { allTags } from "./tags";
 import { TitleView } from "./TitleView";
@@ -20,17 +21,18 @@ export const go = (to: string) => {
 
 /** Server state with the changes this phone hasn't sent yet on top. */
 function withPending(s: State): State {
-  let { bookmarks, watch } = s;
+  let { bookmarks, watch, banned } = s;
   for (const c of pending()) {
     if (c.path === "bookmarks") {
       bookmarks = bookmarks.filter((b) => b.titleId !== c.key);
+      banned = [...(c.body.banned ? [c.key] : []), ...banned.filter((id) => id !== c.key)];
       if (!c.body.removed) bookmarks = [{ tags: [], note: "", addedBy: "me", createdAt: Number(c.body.at), ...(c.body as object), titleId: c.key }, ...bookmarks];
     } else {
       watch = watch.filter((w) => w.key !== c.key);
       if (!c.body.removed) watch = [c.body as unknown as Watch, ...watch];
     }
   }
-  return { ...s, bookmarks, watch };
+  return { ...s, bookmarks, watch, banned };
 }
 
 /** The start of today, as a date text: "due" flips once a day. */
@@ -117,9 +119,18 @@ export function App() {
       keep(t);
       change((s) => {
         const rest = s.bookmarks.filter((b) => b.titleId !== t.id);
-        return { ...s, bookmarks: patch ? [{ tags: [], note: "", addedBy: "me", createdAt: at, ...old, ...patch, titleId: t.id }, ...rest] : rest };
+        return { ...s, banned: s.banned.filter((id) => id !== t.id), bookmarks: patch ? [{ tags: [], note: "", addedBy: "me", createdAt: at, ...old, ...patch, titleId: t.id }, ...rest] : rest };
       });
       send({ path: "bookmarks", key: t.id, body: { titleId: t.id, at, removed: !patch, ...(patch ? { tags: old?.tags ?? [], note: old?.note ?? "", ...patch } : {}) } });
+    },
+    [change, keep],
+  );
+
+  const ban = useCallback(
+    (t: Title) => {
+      keep(t);
+      change((s) => ({ ...s, bookmarks: s.bookmarks.filter((b) => b.titleId !== t.id), banned: [t.id, ...s.banned.filter((id) => id !== t.id)] }));
+      send({ path: "bookmarks", key: t.id, body: { titleId: t.id, at: Date.now(), removed: true, banned: true } });
     },
     [change, keep],
   );
@@ -151,7 +162,7 @@ export function App() {
     );
 
   const titleId = /^\/t\/([ms]\d+)$/.exec(hash)?.[1];
-  const tab = hash === "/search" ? "search" : hash === "/settings" ? "settings" : "home";
+  const tab = hash === "/search" ? "search" : hash === "/settings" ? "settings" : hash === "/review" ? "review" : "home";
   return (
     <>
       {error && <p className="k-offline" role="status">{error} Showing what this phone saved.</p>}
@@ -160,12 +171,13 @@ export function App() {
         <div hidden={tab !== "search"}>
           <Search state={state} active={tab === "search" && !titleId} />
         </div>
-        {tab === "settings" && <Settings state={state} reload={load} setPrefs={(prefs) => change((s) => ({ ...s, prefs }))} />}
+        {tab === "review" && <Review state={state} bookmark={bookmark} ban={ban} watched={watched} />}
+        {tab === "settings" && <Settings state={state} unban={(t) => bookmark(t, null)} reload={load} setPrefs={(prefs) => change((s) => ({ ...s, prefs }))} />}
       </div>
-      {titleId && <TitleView key={`title-${titleId}`} id={titleId} state={state} bookmark={bookmark} watched={watched} play={setPlay} />}
+      {titleId && <TitleView key={`title-${titleId}`} id={titleId} state={state} bookmark={bookmark} ban={ban} watched={watched} play={setPlay} />}
       <nav className="k-tabs" aria-label="Sections">
         {([["home", "/", "My films"], ["search", "/search", "Search"], ["settings", "/settings", "Settings"]] as const).map(([id, to, label]) => (
-          <a key={id} href={`#${to}`} aria-current={!titleId && tab === id ? "page" : undefined}>
+          <a key={id} href={`#${to}`} aria-current={!titleId && (tab === id || (tab === "review" && id === "home")) ? "page" : undefined}>
             {label}
           </a>
         ))}
@@ -200,14 +212,24 @@ function Home({ state, reload }: { state: State; reload: () => Promise<void> }) 
     });
   }, [state.watch]);
   const [tag, setTag] = useState<string | null>(null);
-  const tags = useMemo(() => allTags(state.bookmarks), [state.bookmarks]);
+  // Suggestions stay out of the list until they are reviewed.
+  const mine = useMemo(() => state.bookmarks.filter((b) => !hasTag(b.tags, REVIEW)), [state.bookmarks]);
+  const waiting = state.bookmarks.length - mine.length;
+  const tags = useMemo(() => allTags(mine), [mine]);
   const shown = tag && tags.some(([t]) => t === tag) ? tag : null;
-  const marks = shown ? state.bookmarks.filter((b) => hasTag(b.tags, shown)) : state.bookmarks;
+  const marks = shown ? mine.filter((b) => hasTag(b.tags, shown)) : mine;
   const doneFilms = state.watch.filter((w) => w.done && w.season === null);
+  const seen = new Set(doneFilms.map((w) => w.titleId));
 
   return (
     <main>
       <h1>My films</h1>
+      {waiting > 0 && (
+        <a className="k-review-link" href="#/review">
+          <b>Review suggestions</b>
+          <span>{waiting}</span>
+        </a>
+      )}
       {going.length > 0 && (
         <section>
           <h2>Continue</h2>
@@ -225,7 +247,7 @@ function Home({ state, reload }: { state: State; reload: () => Promise<void> }) 
           </div>
         </section>
       )}
-      {state.bookmarks.length > 0 && (
+      {mine.length > 0 && (
         <section>
           <h2>
             Bookmarks <span>{marks.length}</span>
@@ -243,7 +265,7 @@ function Home({ state, reload }: { state: State; reload: () => Promise<void> }) 
           <div className="k-grid">
             {marks.map((b) => {
               const t = titles.get(b.titleId);
-              return t ? <Poster key={b.titleId} t={t} sub={b.note || undefined} /> : null;
+              return t ? <Poster key={b.titleId} t={t} sub={b.note || undefined}>{seen.has(b.titleId) && <em>Watched</em>}</Poster> : null;
             })}
           </div>
         </section>
@@ -263,7 +285,7 @@ function Home({ state, reload }: { state: State; reload: () => Promise<void> }) 
           </ul>
         </section>
       )}
-      {!state.bookmarks.length && (
+      {!state.bookmarks.length && !state.wishes.length && (
         <p className="k-hint">
           No bookmarks yet. <a href="#/search">Search</a> for a film and tap Bookmark, or ask Claude to pick some for you.
         </p>
@@ -322,7 +344,7 @@ function Search({ state, active }: { state: State; active: boolean }) {
     // eslint-disable-next-line react-hooks/exhaustive-deps -- run on filter changes and the first visit only
   }, [fetchPage, active]);
 
-  const marked = new Set(state.bookmarks.map((b) => b.titleId));
+  const marked = new Map<string, string>([...state.bookmarks.map((b) => [b.titleId, hasTag(b.tags, REVIEW) ? "To review" : "Bookmarked"] as const), ...state.banned.map((id) => [id, "Banned"] as const)]);
   return (
     <main>
       <h1>Search</h1>
@@ -344,7 +366,7 @@ function Search({ state, active }: { state: State; active: boolean }) {
       {res?.extra && res.extra.length > 0 && (
         <>
           <p className="k-count">Found by filmai.in</p>
-          <div className="k-grid">{res.extra.map((t) => <Poster key={t.id} t={t}>{marked.has(t.id) && <em>Bookmarked</em>}</Poster>)}</div>
+          <div className="k-grid">{res.extra.map((t) => <Poster key={t.id} t={t}>{marked.has(t.id) && <em>{marked.get(t.id)}</em>}</Poster>)}</div>
           {res.total > 0 && <h2>In the index</h2>}
         </>
       )}
@@ -352,7 +374,7 @@ function Search({ state, active }: { state: State; active: boolean }) {
       <div className="k-grid">
         {res?.titles.map((t) => (
           <Poster key={t.id} t={t}>
-            {marked.has(t.id) && <em>Bookmarked</em>}
+            {marked.has(t.id) && <em>{marked.get(t.id)}</em>}
           </Poster>
         ))}
       </div>

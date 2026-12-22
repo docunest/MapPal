@@ -91,10 +91,42 @@ export async function listBookmarks(): Promise<Bookmark[]> {
   return rows.map((r) => ({ titleId: r.titleId, tags: r.tags, note: r.note, addedBy: r.addedBy, createdAt: r.createdAt.getTime() }));
 }
 
-export async function putBookmark(b: { titleId: string; tags?: string[]; note?: string; addedBy: string; removed: boolean; at: Date }) {
+/** Ids the owner never wants suggested again. */
+export const listBanned = async () => (await prisma.kinoBookmark.findMany({ where: { banned: true }, select: { titleId: true }, orderBy: { updatedAt: "desc" } })).map((r) => r.titleId);
+
+export interface BookmarkWrite {
+  titleId: string;
+  tags?: string[]; // left out = keep
+  note?: string; // left out = keep
+  addedBy: string;
+  removed: boolean;
+  banned?: boolean;
+  at: Date;
+}
+
+/** Many bookmarks in one statement: one by one, 200 took minutes. Same rules as putBookmark; the first in the list shows first. */
+export async function putBookmarks(list: BookmarkWrite[]) {
+  const unique = [...new Map(list.map((b) => [b.titleId, b])).values()];
+  if (!unique.length) return;
+  const json = JSON.stringify(unique.map((b, i) => ({ id: b.titleId, tags: b.tags ?? null, note: b.note ?? null, by: b.addedBy, removed: b.removed, banned: b.banned === true, at: b.at.toISOString().replace("Z", ""), made: new Date(b.at.getTime() - i).toISOString().replace("Z", "") })));
+  await prisma.$executeRaw`
+    INSERT INTO "kino_bookmark" AS k (title_id, tags, note, added_by, removed, banned, created_at, updated_at)
+    SELECT r->>'id', ARRAY(SELECT jsonb_array_elements_text(CASE WHEN jsonb_typeof(r->'tags') = 'array' THEN r->'tags' ELSE '[]'::jsonb END)),
+           coalesce(r->>'note', ''), r->>'by', (r->>'removed')::boolean, (r->>'banned')::boolean, (r->>'made')::timestamp, (r->>'at')::timestamp
+    FROM jsonb_array_elements(${json}::jsonb) AS r
+    ON CONFLICT (title_id) DO UPDATE SET
+      tags = CASE WHEN excluded.title_id = ANY(${unique.filter((b) => b.tags === undefined).map((b) => b.titleId)}::text[]) THEN k.tags ELSE excluded.tags END,
+      note = CASE WHEN excluded.title_id = ANY(${unique.filter((b) => b.note === undefined).map((b) => b.titleId)}::text[]) THEN k.note ELSE excluded.note END,
+      created_at = CASE WHEN k.removed AND NOT excluded.removed THEN excluded.created_at ELSE k.created_at END,
+      added_by = CASE WHEN k.removed AND NOT excluded.removed THEN excluded.added_by ELSE k.added_by END,
+      removed = excluded.removed, banned = excluded.banned, updated_at = excluded.updated_at
+    WHERE k.updated_at <= excluded.updated_at`;
+}
+
+export async function putBookmark(b: BookmarkWrite) {
   const old = await prisma.kinoBookmark.findUnique({ where: { titleId: b.titleId } });
   if (old && old.updatedAt > b.at) return; // a newer change is already here
-  const data = { tags: b.tags, note: b.note, removed: b.removed, updatedAt: b.at, ...(old?.removed && !b.removed ? { createdAt: b.at, addedBy: b.addedBy } : {}) };
+  const data = { tags: b.tags, note: b.note, removed: b.removed, banned: b.banned === true, updatedAt: b.at, ...(old?.removed && !b.removed ? { createdAt: b.at, addedBy: b.addedBy } : {}) };
   await prisma.kinoBookmark.upsert({ where: { titleId: b.titleId }, create: { titleId: b.titleId, addedBy: b.addedBy, createdAt: b.at, ...data }, update: data });
 }
 
