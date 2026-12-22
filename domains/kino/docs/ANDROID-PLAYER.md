@@ -16,7 +16,7 @@ title, resume, and the next episode with the same language and quality. The back
 
 ## Backend (exists)
 
-Base `https://<MapPal host>/api/kino`, header `Authorization: Bearer <device token>`. The token is the `t` in a link made by
+Base `https://<MapPal host>/api/kino`, headers `Authorization: Bearer <device token>` and `x-kino: 2`. The token is the `t` in a link made by
 `issue_kino_link` (MapPal connector); give the device its own.
 
 | Call | What |
@@ -46,8 +46,7 @@ Base `https://<MapPal host>/api/kino`, header `Authorization: Bearer <device tok
 3. It redirects to a signed address on another host. Follow redirects, never store the final address, and ask for the list again
    if a link fails.
 
-- **File sizes** exist only in the Xtream API (`get_vod_info`, `get_series_info`: `versions[].file_id`, `size_bytes`). A native app
-  on a home or mobile connection could read them with the owner's Xtream login. Optional.
+- **File sizes**: `GET sizes/<id>` → `{sizes: {fileId: megabytes}}`; when one is missing, `POST sizes/<id>` asks for it.
 - **Plain Xtream links can't choose.** `/movie/<user>/<pass>/<id>.mp4` always gives the version set on the website account.
 - **User agent matters.** Version links answered 403 `notallowed` to `Reelbox`; a real browser was accepted.
   ExoPlayer's default is **not tested: try it first**, with one file. If it is refused, ask the owner to ask filmai.in which

@@ -3,7 +3,7 @@ import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore
 import { hasTag } from "../domain/logic";
 import type { Bookmark, Title, Watch } from "../domain/types";
 import { pullNew, searchAddon, settleWishes } from "./addon";
-import { cachedState, cacheState, call, flush, HttpError, pending, send, takeToken, type State } from "./client";
+import { cachedState, cacheState, call, flush, HttpError, pending, send, takeToken, updateIfStale, type State } from "./client";
 import { clock, episodeCode } from "./format";
 import { Player, type PlayRequest } from "./Player";
 import { Settings } from "./Settings";
@@ -51,6 +51,7 @@ export function App() {
       setState(s);
       setError(null);
       setLocked(false);
+      if (!document.querySelector(".k-player")) updateIfStale();
     } catch (err) {
       if (err instanceof HttpError && err.status === 401) setLocked(true);
       else setError(err instanceof Error ? err.message : "Something went wrong.");

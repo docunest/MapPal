@@ -49,18 +49,39 @@ export class HttpError extends Error {
   }
 }
 
+let stale: string | null = null;
+
+/** A Home Screen app can stay open for days: every reply says which build the server runs. */
+function noteVersion(server: string | null) {
+  const mine = document.querySelector('meta[name="app-version"]')?.getAttribute("content");
+  if (server && mine && server !== mine) stale = server;
+}
+
+/** Loads the newer build, once per build. Call it only when nothing is playing. */
+export function updateIfStale() {
+  if (!stale) return;
+  try {
+    if (sessionStorage.getItem("kino.updatedTo") === stale) return;
+    sessionStorage.setItem("kino.updatedTo", stale);
+  } catch {
+    return; // can't remember it: don't risk reloading forever
+  }
+  location.reload();
+}
+
 export async function call<T>(path: string, body?: unknown): Promise<T> {
   let r: Response;
   try {
     r = await fetch(`/api/kino/${path}`, {
       method: body === undefined ? "GET" : "POST",
-      headers: { Authorization: `Bearer ${get(KEY.token) ?? ""}`, ...(body === undefined ? {} : { "Content-Type": "application/json" }) },
+      headers: { Authorization: `Bearer ${get(KEY.token) ?? ""}`, "x-kino": "2", ...(body === undefined ? {} : { "Content-Type": "application/json" }) },
       body: body === undefined ? undefined : JSON.stringify(body),
       cache: "no-store",
     });
   } catch {
     throw new HttpError(0, "No connection.");
   }
+  noteVersion(r.headers.get("x-app-version"));
   const j = (await r.json().catch(() => ({}))) as T & { error?: string };
   if (!r.ok) throw new HttpError(r.status, j.error ?? "The server did not answer properly.");
   return j;

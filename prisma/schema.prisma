@@ -1257,3 +1257,13 @@ model ExploreState {
 
   @@map("mappal_explore_state")
 }
+
+// File sizes per title, { fileId: megabytes }. wantedAt: opened in Kino while a size was missing.
+model KinoSize {
+  titleId   String    @id @map("title_id")
+  sizes     Json      @default("{}")
+  checkedAt DateTime? @map("checked_at")
+  wantedAt  DateTime? @map("wanted_at")
+
+  @@map("kino_size")
+}

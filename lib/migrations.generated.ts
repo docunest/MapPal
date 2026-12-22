@@ -143,5 +143,9 @@ export const MIGRATIONS: ReadonlyArray<{ name: string; sql: string }> = [
   {
     "name": "20261222120000_kino_imdb",
     "sql": "-- Kino reads filmai.in from the phone (the site refuses cloud servers); the add-on also gives the IMDb id.\nALTER TABLE \"kino_title\" ADD COLUMN \"imdb\" TEXT;\n"
+  },
+  {
+    "name": "20261222150000_kino_size",
+    "sql": "-- File sizes per title: {\"<file id>\": megabytes}. Read from Xtream by a script on a home computer.\nCREATE TABLE \"kino_size\" (\n    \"title_id\" TEXT NOT NULL,\n    \"sizes\" JSONB NOT NULL DEFAULT '{}',\n    \"checked_at\" TIMESTAMP(3),\n    \"wanted_at\" TIMESTAMP(3),\n    CONSTRAINT \"kino_size_pkey\" PRIMARY KEY (\"title_id\")\n);\nALTER TABLE \"kino_size\" ENABLE ROW LEVEL SECURITY;\n"
   }
 ];

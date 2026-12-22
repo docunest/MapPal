@@ -13,7 +13,7 @@ import { listUsers, mintAgentToken, mintLoginLink } from "../infrastructure/acce
 // The grocery list's published surface only (hard rules §3): its family links.
 import { createFamilyLink } from "@/domains/grocery";
 import { currentPlan, learningReport, setPlan } from "@/domains/ponas";
-import { agentBookmark, agentFind, agentImport, agentLibrary, agentRefresh, agentSearch, kinoLink } from "@/domains/kino";
+import { agentBookmark, agentFind, agentImport, agentLibrary, agentRefresh, agentSearch, agentSizes, kinoLink } from "@/domains/kino";
 import { exploreBrief, explorePush, pushSchema, pushText } from "@/lib/explore";
 import { newCorrelationId } from "../infrastructure/events";
 import { indexArea } from "../infrastructure/osmIndex";
@@ -103,6 +103,7 @@ const TOOLS: McpTool[] = [
   { name: "filmai_library", title: "Films: bookmarks and history", description: "The owner's tags, bookmarks and watch history. Read it before suggesting anything. tag: only bookmarks with that tag.", inputSchema: { type: "object", properties: { tag: { type: "string" } } }, annotations: { readOnlyHint: true } },
   { name: "filmai_refresh_index", title: "Films: get new titles", description: "Asks for the newest titles from filmai.in. filmai.in answers only phones and home computers, so Kino does it the next time the owner opens it, and once a day by itself. Tells when it last ran.", inputSchema: { type: "object", properties: {} } },
   { name: "filmai_import", title: "Films: load index rows", description: "For scripts: saves up to 1,000 index rows from a dump file.", inputSchema: { type: "object", properties: { rows: { type: "array", items: { type: "object" } } }, required: ["rows"] } },
+  { name: "filmai_sizes", title: "Films: file sizes", description: "For the collector script (domains/kino/README.md): saves file sizes and answers which titles to look up next.", inputSchema: { type: "object", properties: { rows: { type: "array", items: { type: "object" } }, limit: { type: "number", description: "How many next ids, ≤ 200" } } } },
   { name: "issue_kino_link", title: "Make a Kino link", description: "Makes a new device link to the owner's film app Kino (/kino?t=…) and returns the clickable URL, shown once. The owner opens it on the phone and adds it to the Home Screen.", inputSchema: { type: "object", properties: { name: { type: "string", description: "Which device" } } } },
   { name: "issue_agent_token", title: "Make an agent token", description: "Makes a new revocable token for one agent, app or device (one per agent), shown once, plus the ready connector URL. Give the owner the URL; never ask them to set it up by hand.", inputSchema: { type: "object", properties: { name: { type: "string", description: "Who it's for, e.g. 'claude-voice', 'grocery-phone'" } }, required: ["name"] } },
 ];
@@ -249,6 +250,10 @@ export async function callAgentTool(name: string, args: Record<string, unknown>,
         return textResult(await agentRefresh());
       case "filmai_import":
         return textResult(await agentImport(args));
+      case "filmai_sizes": {
+        const r = await agentSizes(args);
+        return textResult(`${r.saved} saved, ${r.checked} titles have sizes.`, r);
+      }
       case "issue_kino_link": {
         const r = await kinoLink(typeof args.name === "string" ? args.name : "", ctx.baseUrl);
         return textResult(`Kino link "${r.name}" (shown once; open it on the phone in Safari, then Share → Add to Home Screen):\n${r.url}`, r);

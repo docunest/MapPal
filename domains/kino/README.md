@@ -11,7 +11,10 @@ Alive: `/api/kino/health` (public: counts only).
   search and new titles, and the video plays directly. Playing through Vercel would also use up the free traffic.
 - **Add-on address** (works like a password): checked by the phone, stored encrypted (AES-256-GCM, key from `AUTH_SECRET`) in
   `kino_setting`, sent to devices with a Kino link. Changing `AUTH_SECRET` means entering it again. No Xtream login is needed.
-- **No file sizes:** only the Xtream API has them, and browsers can't read it.
+- **File sizes** exist only in the Xtream API, which browsers can't read, so a script on a home computer collects them into
+  `kino_size`: `node domains/kino/scripts/sizes.mjs [how many]`. It borrows the login from the Xtream test tool
+  (`ANDROID-APPS/reelbox/tools/xtream-test`, signed in on the same computer) and a MapPal agent token from `KINO_TOKEN_FILE`.
+  Titles opened in Kino without a size come first. It reads details only, opens no video, and stops when filmai.in refuses.
 - **Index:** `kino_title`, about 41,000 rows, loaded once from a dump (`filmai_import`). The phone adds new titles once a day;
   the add-on's lists reach back about 5,000 films, so a complete rebuild needs a new dump from a home computer.
 - **Names left by assistants** (`wishes`): the phone finds them with filmai.in's search, which knows original titles.

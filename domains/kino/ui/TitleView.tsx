@@ -1,10 +1,10 @@
 "use client";
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { cleanTags, hasTag, pickVersion, upNext, watchKey } from "../domain/logic";
 import type { Bookmark, Detail, Episode, Stream, Title, Watch } from "../domain/types";
 import { loadDetail, loadStreams } from "./addon";
 import { call, type State } from "./client";
-import { clock, costName, episodeCode, langName, qualityName, versionName, voiceName } from "./format";
+import { clock, costName, episodeCode, langName, qualityName, sizeName, versionName, voiceName } from "./format";
 import type { PlayRequest } from "./Player";
 import { allTags } from "./tags";
 
@@ -25,19 +25,22 @@ export function TitleView({ id, state, bookmark, watched, play }: Props) {
   const { addon } = state;
   const known = state.titles.find((x) => x.id === id) ?? null;
   const t = found ?? known;
+  const hasCopy = useRef(false);
+  useEffect(() => {
+    hasCopy.current = Boolean(t);
+  });
 
   useEffect(() => {
     let on = true;
     window.scrollTo(0, 0);
-    if (!known)
-      call<{ title: Title }>(`title/${id}`).then(
-        (r) => on && setFound(r.title),
-        (e: Error) => on && setError(e.message),
-      );
+    // Always, also when the synced list has it: a sync drops titles that are neither bookmarked nor watched.
+    call<{ title: Title }>(`title/${id}`).then(
+      (r) => on && setFound(r.title),
+      (e: Error) => on && !hasCopy.current && setError(e.message),
+    );
     return () => {
       on = false;
     };
-    // eslint-disable-next-line react-hooks/exhaustive-deps -- once per title; `known` appears when it is bookmarked
   }, [id, tries]);
 
   useEffect(() => {
@@ -200,6 +203,23 @@ function Versions({ t, ep, episodes, last, saved, state, watched, play }: VProps
     };
   }, [addon, t.id, s, e, tries]);
 
+  // Sizes come from our own server; a missing one asks for this title to be looked up first.
+  const [sizes, setSizes] = useState<Record<string, number>>({});
+  useEffect(() => {
+    if (!list?.length) return;
+    let on = true;
+    call<{ sizes: Record<string, number> }>(`sizes/${t.id}`).then(
+      (r) => {
+        if (on) setSizes(r.sizes);
+        if (list.some((v) => !r.sizes[v.fileId])) void call(`sizes/${t.id}`, {}).catch(() => {});
+      },
+      () => {},
+    );
+    return () => {
+      on = false;
+    };
+  }, [list, t.id]);
+
   const best = pickVersion(list ?? [], state.prefs, last);
   const key = watchKey(t.id, s, e);
   const resume = saved && !saved.done && saved.pos > 30 ? saved.pos : 0;
@@ -218,7 +238,7 @@ function Versions({ t, ep, episodes, last, saved, state, watched, play }: VProps
       {best && (
         <button className="k-play" onClick={() => start(best, resume)}>
           <b>{resume ? `Continue from ${clock(resume)}` : ep ? `Play ${episodeCode(ep.s, ep.e)}` : "Play"}</b>
-          <span>{versionName(best)}</span>
+          <span>{[versionName(best), sizeName(sizes[best.fileId])].filter(Boolean).join(", ")}</span>
         </button>
       )}
       <div className="k-actions">
@@ -247,6 +267,7 @@ function Versions({ t, ep, episodes, last, saved, state, watched, play }: VProps
                 </span>
                 <span className="k-right">
                   <b>{qualityName(v.quality)}</b>
+                  <small>{sizeName(sizes[v.fileId])}</small>
                 </span>
               </button>
             </li>
