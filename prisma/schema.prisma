@@ -1226,3 +1226,33 @@ model KinoLink {
 
   @@map("kino_link")
 }
+
+// Car home's Explore (lib/explore): what an assistant found and checked, and the car's last state.
+model ExplorePlace {
+  id        String    @id
+  category  String
+  kind      String
+  name      String
+  lat       Float
+  lng       Float
+  country   String
+  hours     String?
+  hoursAt   DateTime?
+  score     Int?
+  gone      Boolean   @default(false)
+  data      Json
+  createdBy String
+  createdAt DateTime  @default(now())
+  updatedAt DateTime
+
+  @@index([lat, lng])
+  @@map("mappal_explore_place")
+}
+
+model ExploreState {
+  device    String   @id
+  data      Json
+  updatedAt DateTime
+
+  @@map("mappal_explore_state")
+}

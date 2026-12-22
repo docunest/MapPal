@@ -165,3 +165,10 @@ bookkeeping as the Prisma CLI, advisory lock so concurrent instances don't
 race). After adding a migration run `npm run migrations:bundle`
 (`test/migrations.test.ts` fails if you forget). Supabase's dashboard
 "Last migration" only counts Supabase-CLI migrations, so it stays empty.
+
+## Explore (Car home, 2026-12-22)
+`POST /api/dock/explore` (dock token): the car sends position, destination, the way ahead and nearby places without
+opening hours; it gets back what assistants checked within 110 km of the car and the destination (`lib/explore/`,
+tables `mappal_explore_place`, `mappal_explore_state`). Assistants use the connector tools `explore_brief`
+(mode `now` | `area`) and `explore_push`; skill `.claude/skills/explore-index`. Hours are OpenStreetMap syntax,
+checked on push; older than 30 days = asked for again. Ratings are what the assistant saw, with their source.

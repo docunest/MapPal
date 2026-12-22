@@ -14,6 +14,7 @@ import { listUsers, mintAgentToken, mintLoginLink } from "../infrastructure/acce
 import { createFamilyLink } from "@/domains/grocery";
 import { currentPlan, learningReport, setPlan } from "@/domains/ponas";
 import { agentBookmark, agentFind, agentImport, agentLibrary, agentRefresh, agentSearch, kinoLink } from "@/domains/kino";
+import { exploreBrief, explorePush, pushSchema, pushText } from "@/lib/explore";
 import { newCorrelationId } from "../infrastructure/events";
 import { indexArea } from "../infrastructure/osmIndex";
 import { loadPayload } from "../infrastructure/repo";
@@ -26,13 +27,14 @@ import { RunError } from "./guard";
 import { fetchImageForAgent, fetchPageForAgent, type AgentReply } from "./runFlow";
 import { getTravelState, setLocation, travelText } from "./travel";
 
-const INFO = { name: "mappal-agent", title: "MapPal place agent", version: "0.4.0" };
+const INFO = { name: "mappal-agent", title: "MapPal place agent", version: "0.5.0" };
 
 const INSTRUCTIONS = `MapPal checks places for a family living in a camper van in Spain and Portugal. You judge; the server does the free work (place index, rules, location) and counts what you cost.
 Flow: 1) ask the owner for their Claude weekly usage % (/usage); note the time. 2) get_travel_state — check the location hints; set_location if the owner says otherwise. 3) preview_briefs (free) — show it to the owner, WAIT for a yes. 4) get_briefs(owner_approved=true) — every brief at once: charter, output format, location, then per use case its rules, the known places (never return those) and the places to judge. If your call times out, the pull was still built: get_pull (no arguments) returns it. 5) submit_results per brief. 6) ask for /usage again; run the skill's usage.mjs --since <time>; finish_run with both. Tell the owner the cost line and the pull page.
 "More" in the same area = just call preview_briefs/get_briefs again: places already judged are excluded automatically.
 Discover mode (you name the places instead of judging a list): preview_discover (free) → owner yes → discover → search and check each place → submit_discoveries per use case → finish_run. Rules: get_rules, rule_history, update_rule (stored as a new version with your note; the owner can restore any version), restore_rule.
 The server stops you at caps ("CAP HIT"): stop, submit what you have, finish_run. Your verdicts are AI output and are shown as such.
+Car Explore ("index now", "index this area", "find me shops / snacks / places around"): explore_brief(mode "now" or "area") → do what it says → explore_push in batches. No pull, approval or cost log needed: the owner asking is the yes. Opening hours are the point of it.
 Films (the owner's filmai.in collection): filmai_find, filmai_search, filmai_library, filmai_bookmark, filmai_refresh_index; no pull or cost log needed for these.
 Access: for the grocery list use issue_grocery_link. When the owner needs to log in, or a new app, agent or device needs access, make it yourself — issue_login_link (list_users for who) or issue_agent_token — and give the owner the clickable URL. Never tell the owner to paste tokens into Vercel or anywhere else.`;
 
@@ -88,6 +90,8 @@ const TOOLS: McpTool[] = [
     inputSchema: { type: "object", properties: { slug: { type: "string" }, body: { type: "string" }, config: z.toJSONSchema(nodeSchema, { io: "input" }) as Record<string, unknown>, title: { type: "string" }, note: { type: "string" } }, required: ["slug", "note"] },
   },
   { name: "restore_rule", title: "Restore a rule version", description: "Makes an earlier version current again (saved as a new version).", inputSchema: { type: "object", properties: { slug: { type: "string" }, version: { type: "number" } }, required: ["slug", "version"] } },
+  { name: "explore_brief", title: "Car Explore: what to index", description: "The task for refreshing the car's Explore screen: where the car is, its destination and the way ahead, the four categories (pit stops, cool places, snacks, shopping) with search words in the country's languages, public holidays coming up, which places need opening hours and which are known already. mode 'now' = quick, 20 km around and along the way; 'area' = thorough, 100 km (around the destination when there is one). Free.", inputSchema: { type: "object", properties: { mode: { type: "string", enum: ["now", "area"] }, categories: { type: "array", items: { type: "string", enum: ["pit", "explore", "snack", "shopping"] }, description: "Default: all" }, lat: { type: "number", description: "Only when the owner names another place" }, lng: { type: "number" }, label: { type: "string" }, country: { type: "string", description: "Two letters, with lat/lng in another country" } }, required: ["mode"] }, annotations: { readOnlyHint: true } },
+  { name: "explore_push", title: "Car Explore: save places", description: "Up to 40 checked places per call; the car shows them within minutes. Pushing a place again updates it. Opening hours are validated: the reply lists what was refused and why.", inputSchema: { type: "object", properties: { places: { type: "array", minItems: 1, maxItems: 40, items: z.toJSONSchema(pushSchema, { io: "input" }) as Record<string, unknown> } }, required: ["places"] } },
   { name: "list_users", title: "Who can log in", description: "The family's login accounts (name, email). Use before issue_login_link when unsure who.", inputSchema: { type: "object", properties: {} }, annotations: { readOnlyHint: true } },
   { name: "issue_login_link", title: "Make a login link", description: "Makes a single-use, 30-day sign-in link for a family account (by name or email; empty = the only account) and returns the clickable URL. Give the owner this URL. Never tell the owner to paste tokens anywhere.", inputSchema: { type: "object", properties: { who: { type: "string", description: "Name or email (list_users)" } } } },
   { name: "issue_grocery_link", title: "Make a grocery list link", description: "Makes a new family link to the shared grocery list (/grocery?t=…, revocable in the grocery app) and returns the clickable URL. Give the owner this URL.", inputSchema: { type: "object", properties: { name: { type: "string", description: "Whose phone, e.g. 'owner iPhone'" } } } },
@@ -201,6 +205,14 @@ export async function callAgentTool(name: string, args: Record<string, unknown>,
       case "update_rule": {
         const r = await saveRule(String(args.slug ?? ""), { body: typeof args.body === "string" ? args.body : undefined, config: args.config, title: typeof args.title === "string" ? args.title : undefined }, `agent:${ctx.agent}`, String(args.note ?? ""));
         return textResult(`Saved ${r.slug} v${r.version} · ${r.hash}. It applies from the next preview_briefs.`, { slug: r.slug, version: r.version, hash: r.hash });
+      }
+      case "explore_brief": {
+        const t = await getTravelState();
+        return textResult(await exploreBrief(args, t.estimate ? { lat: t.estimate.lat, lng: t.estimate.lng, label: "best guess" } : null));
+      }
+      case "explore_push": {
+        const r = await explorePush(args.places, `agent:${ctx.agent}`);
+        return textResult(pushText(r), r, !r.saved && !r.removed);
       }
       case "list_users": {
         const users = await listUsers();
