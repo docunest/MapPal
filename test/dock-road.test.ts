@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { chunks, cumulative, infoOf, layerOf, overpassQuery, placePois, project, simplify, type LatLng } from "../lib/dock/road";
+import { chunks, cumulative, infoOf, layerOf, overpassQuery, placePois, project, simplify, simplifyRoute, type LatLng } from "../lib/dock/road";
 
 // A straight-ish stretch of the A1 north of Lisbon (Vila Franca de Xira → Carregado), heading NE.
 const A1: LatLng[] = [
@@ -91,4 +91,17 @@ test("packs: corridor cells cover the route and its sides; rows placed with km, 
   assert.equal(pois.length, 1);
   assert.equal(pois[0].id, "node/1");
   assert.ok(pois[0].km > 5 && pois[0].km < 15 && pois[0].offsetM < 1000);
+});
+
+test("the route's last kilometres keep a town's loops", () => {
+  // 20 km straight with a 10 m wobble, then a 40 m circle at the end.
+  const line = Array.from({ length: 401 }, (_, i) => ({ lat: 40 + (i * 50) / 111195, lng: -3 + (i % 2 ? 0.0001 : 0) }));
+  const end = line[line.length - 1];
+  for (let a = 0; a <= 360; a += 20) line.push({ lat: end.lat + 0.00018 * Math.sin((a * Math.PI) / 180), lng: end.lng + 0.00023 * (1 - Math.cos((a * Math.PI) / 180)) });
+  const out = simplifyRoute(line);
+  assert.deepEqual(out[0], line[0]);
+  assert.deepEqual(out[out.length - 1], line[line.length - 1]);
+  const far = out.filter((p) => p.lat < 40.1).length, near = out.filter((p) => p.lat > 40.14).length;
+  assert.ok(far < 5, `far ${far}`);
+  assert.ok(near > 60, `near ${near}`);
 });

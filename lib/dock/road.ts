@@ -233,7 +233,17 @@ export function placePois(els: OsmEl[], line: LatLng[], cum: number[]): RoadPoi[
 const UA = "MapPal-dock/1.0 (road ahead)";
 const OVERPASS = ["https://overpass-api.de/api/interpreter", "https://overpass.kumi.systems/api/interpreter"];
 
-/** Driving route from the OSRM public server: the line (simplified to ~25 m) and totals. */
+/**
+ * The route for the head unit: ~25 m is enough on the way, but its last [endM] keep ~3 m: Car home's "Last 5 km" map
+ * shows them to a kid, one-way circles and all.
+ */
+export function simplifyRoute(line: LatLng[], endM = 6000): LatLng[] {
+  let cut = line.length - 1;
+  for (let m = 0; cut > 0 && m < endM; cut--) m += distM(line[cut - 1], line[cut]);
+  return [...simplify(line.slice(0, cut + 1), 25), ...simplify(line.slice(cut), 3).slice(1)];
+}
+
+/** Driving route from the OSRM public server: the line (simplified to ~25 m, the end finer) and totals. */
 export async function osrmRoute(from: LatLng, to: LatLng, fetchFn: typeof fetch = fetch) {
   const u = `https://router.project-osrm.org/route/v1/driving/${from.lng},${from.lat};${to.lng},${to.lat}?overview=full&geometries=geojson`;
   const res = await fetchFn(u, { headers: { "User-Agent": UA }, signal: AbortSignal.timeout(15_000) });
@@ -242,7 +252,7 @@ export async function osrmRoute(from: LatLng, to: LatLng, fetchFn: typeof fetch 
   const r = j.routes?.[0];
   if (!r) throw new Error(`no route (${j.code ?? "?"})`);
   const full = r.geometry.coordinates.map(([lng, lat]) => ({ lat, lng }));
-  return { distanceM: Math.round(r.distance), durationS: Math.round(r.duration), line: simplify(full, 25) };
+  return { distanceM: Math.round(r.distance), durationS: Math.round(r.duration), line: simplifyRoute(full) };
 }
 
 async function overpass(q: string, fetchFn: typeof fetch): Promise<OsmEl[]> {
