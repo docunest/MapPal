@@ -2,7 +2,7 @@
 
 For the agent who builds it. Checked against filmai.in on 2026-12-22 unless marked **not tested**.
 
-> **Built 2026-12-22 as FI** (`docunest/ANDROID-APPS`, `fi/`, releases `fi-v<N>`). filmai.in blocks this server's address
+> **Built 2026-12-22 as FI** (`docunest/ANDROID-APPS`, inside Car home, under Video: `dock/home/app/src/main/java/com/docunest/dock/home/fi/`; not an app of its own). filmai.in blocks this server's address
 > (sign-in, `GET title/<id>` and the index refresh fail from here), so FI asks filmai.in itself for all of that and uses only
 > `state`, `titles`, `bookmarks`, `watch` and `prefs` here. Still to check with the real account: the player name Android sends,
 > and languages by ear.
