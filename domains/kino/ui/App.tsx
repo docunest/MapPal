@@ -1,0 +1,320 @@
+"use client";
+import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
+import { hasTag } from "../domain/logic";
+import type { Bookmark, Title, Watch } from "../domain/types";
+import { cachedState, cacheState, call, flush, HttpError, pending, send, takeToken, type State } from "./client";
+import { clock, episodeCode } from "./format";
+import { Player, type PlayRequest } from "./Player";
+import { Settings } from "./Settings";
+import { allTags } from "./tags";
+import { TitleView } from "./TitleView";
+
+const onHash = (f: () => void) => {
+  window.addEventListener("hashchange", f);
+  return () => window.removeEventListener("hashchange", f);
+};
+export const go = (to: string) => {
+  location.hash = to;
+};
+
+/** Server state with the changes this phone hasn't sent yet on top. */
+function withPending(s: State): State {
+  let { bookmarks, watch } = s;
+  for (const c of pending()) {
+    if (c.path === "bookmarks") {
+      bookmarks = bookmarks.filter((b) => b.titleId !== c.key);
+      if (!c.body.removed) bookmarks = [{ tags: [], note: "", addedBy: "me", createdAt: Number(c.body.at), ...(c.body as object), titleId: c.key }, ...bookmarks];
+    } else {
+      watch = watch.filter((w) => w.key !== c.key);
+      if (!c.body.removed) watch = [c.body as unknown as Watch, ...watch];
+    }
+  }
+  return { ...s, bookmarks, watch };
+}
+
+export function App() {
+  const hash = useSyncExternalStore(onHash, () => location.hash.slice(1), () => "");
+  const [state, setState] = useState<State | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const [locked, setLocked] = useState(false);
+  const [play, setPlay] = useState<PlayRequest | null>(null);
+
+  const load = useCallback(async () => {
+    try {
+      await flush();
+      const s = withPending(await call<State>("state"));
+      cacheState(s);
+      setState(s);
+      setError(null);
+      setLocked(false);
+    } catch (err) {
+      if (err instanceof HttpError && err.status === 401) setLocked(true);
+      else setError(err instanceof Error ? err.message : "Something went wrong.");
+    }
+  }, []);
+
+  useEffect(() => {
+    takeToken();
+    const first = setTimeout(() => {
+      const c = cachedState();
+      if (c) setState((s) => s ?? c);
+      void load();
+    }, 0);
+    const again = () => document.visibilityState === "visible" && void load();
+    document.addEventListener("visibilitychange", again);
+    window.addEventListener("online", again);
+    return () => {
+      clearTimeout(first);
+      document.removeEventListener("visibilitychange", again);
+      window.removeEventListener("online", again);
+    };
+  }, [load]);
+
+  const change = useCallback((f: (s: State) => State) => {
+    setState((s) => {
+      if (!s) return s;
+      const n = f(s);
+      cacheState(n);
+      return n;
+    });
+  }, []);
+
+  const keep = useCallback((t: Title) => change((s) => ({ ...s, titles: [t, ...s.titles.filter((x) => x.id !== t.id)] })), [change]);
+
+  const marks = useRef<Bookmark[]>([]);
+  useEffect(() => {
+    marks.current = state?.bookmarks ?? [];
+  }, [state?.bookmarks]);
+
+  const bookmark = useCallback(
+    (t: Title, patch: Partial<Bookmark> | null) => {
+      const at = Date.now();
+      const old = marks.current.find((b) => b.titleId === t.id);
+      keep(t);
+      change((s) => {
+        const rest = s.bookmarks.filter((b) => b.titleId !== t.id);
+        return { ...s, bookmarks: patch ? [{ tags: [], note: "", addedBy: "me", createdAt: at, ...old, ...patch, titleId: t.id }, ...rest] : rest };
+      });
+      send({ path: "bookmarks", key: t.id, body: { titleId: t.id, at, removed: !patch, ...(patch ? { tags: old?.tags ?? [], note: old?.note ?? "", ...patch } : {}) } });
+    },
+    [change, keep],
+  );
+
+  const watched = useCallback(
+    (t: Title, w: Omit<Watch, "updatedAt" | "titleId">, removed = false) => {
+      const row: Watch = { ...w, titleId: t.id, updatedAt: Date.now() };
+      keep(t);
+      change((s) => ({ ...s, watch: removed ? s.watch.filter((x) => x.key !== w.key) : [row, ...s.watch.filter((x) => x.key !== w.key)] }));
+      send({ path: "watch", key: w.key, body: { ...row, removed } });
+    },
+    [change, keep],
+  );
+
+  if (locked)
+    return (
+      <main className="k-empty">
+        <h1>Kino</h1>
+        <p>This phone has no access yet. Open Kino from its link, or ask Claude for a new one.</p>
+      </main>
+    );
+  if (!state)
+    return (
+      <main className="k-empty">
+        <h1>Kino</h1>
+        <p>{error ?? "Loading…"}</p>
+        {error && <button className="k-btn" onClick={() => void load()}>Try again</button>}
+      </main>
+    );
+
+  const titleId = /^\/t\/([ms]\d+)$/.exec(hash)?.[1];
+  const tab = hash === "/search" ? "search" : hash === "/settings" ? "settings" : "home";
+  return (
+    <>
+      {error && <p className="k-offline" role="status">{error} Showing what this phone saved.</p>}
+      <div hidden={Boolean(titleId)}>
+        {tab === "home" && <Home state={state} />}
+        <div hidden={tab !== "search"}>
+          <Search state={state} active={tab === "search" && !titleId} />
+        </div>
+        {tab === "settings" && <Settings state={state} reload={load} setPrefs={(prefs) => change((s) => ({ ...s, prefs }))} />}
+      </div>
+      {titleId && <TitleView key={`title-${titleId}`} id={titleId} state={state} bookmark={bookmark} watched={watched} play={setPlay} />}
+      <nav className="k-tabs" aria-label="Sections">
+        {([["home", "/", "My films"], ["search", "/search", "Search"], ["settings", "/settings", "Settings"]] as const).map(([id, to, label]) => (
+          <a key={id} href={`#${to}`} aria-current={!titleId && tab === id ? "page" : undefined}>
+            {label}
+          </a>
+        ))}
+      </nav>
+      {play && state.addon && <Player key="player" request={play} addon={state.addon} state={state} watched={watched} close={() => setPlay(null)} />}
+    </>
+  );
+}
+
+export function Poster({ t, children, sub }: { t: Title; children?: React.ReactNode; sub?: string }) {
+  return (
+    <a className="k-card" href={`#/t/${t.id}`}>
+      <span className="k-poster">
+        {/* eslint-disable-next-line @next/next/no-img-element -- remote posters, no paid image optimizing */}
+        {t.poster && <img src={t.poster} alt="" loading="lazy" onError={(e) => (e.currentTarget.style.display = "none")} />}
+        {children}
+      </span>
+      <b>{t.name}</b>
+      <small>{sub ?? [t.year, t.kind === "series" ? "series" : null, t.rating ? t.rating.toFixed(1) : null].filter(Boolean).join(" · ")}</small>
+    </a>
+  );
+}
+
+function Home({ state }: { state: State }) {
+  const titles = useMemo(() => new Map(state.titles.map((t) => [t.id, t])), [state.titles]);
+  const going = useMemo(() => {
+    const seen = new Set<string>();
+    return state.watch.filter((w) => {
+      if (seen.has(w.titleId)) return false;
+      seen.add(w.titleId);
+      return w.season !== null || !w.done; // a finished episode still leads to the next one
+    });
+  }, [state.watch]);
+  const [tag, setTag] = useState<string | null>(null);
+  const tags = useMemo(() => allTags(state.bookmarks), [state.bookmarks]);
+  const shown = tag && tags.some(([t]) => t === tag) ? tag : null;
+  const marks = shown ? state.bookmarks.filter((b) => hasTag(b.tags, shown)) : state.bookmarks;
+  const doneFilms = state.watch.filter((w) => w.done && w.season === null);
+
+  return (
+    <main>
+      <h1>My films</h1>
+      {going.length > 0 && (
+        <section>
+          <h2>Continue</h2>
+          <div className="k-row">
+            {going.slice(0, 20).map((w) => {
+              const t = titles.get(w.titleId);
+              if (!t) return null;
+              const left = w.done ? "finished" : w.dur ? `${clock(w.dur - w.pos)} left` : "started";
+              return (
+                <Poster key={w.key} t={t} sub={w.season !== null && w.episode !== null ? `${episodeCode(w.season, w.episode)}, ${left}` : left}>
+                  <i className="k-bar" style={{ width: `${w.done ? 100 : w.dur ? (100 * w.pos) / w.dur : 0}%` }} />
+                </Poster>
+              );
+            })}
+          </div>
+        </section>
+      )}
+      {state.bookmarks.length > 0 && (
+        <section>
+          <h2>
+            Bookmarks <span>{marks.length}</span>
+          </h2>
+          {tags.length > 0 && (
+            <div className="k-row k-tags" role="group" aria-label="Filter by tag">
+              <button aria-pressed={!shown} onClick={() => setTag(null)}>All</button>
+              {tags.map(([t, n]) => (
+                <button key={t} aria-pressed={t === shown} onClick={() => setTag(t === shown ? null : t)}>
+                  {t} <small>{n}</small>
+                </button>
+              ))}
+            </div>
+          )}
+          <div className="k-grid">
+            {marks.map((b) => {
+              const t = titles.get(b.titleId);
+              return t ? <Poster key={b.titleId} t={t} sub={b.note || undefined} /> : null;
+            })}
+          </div>
+        </section>
+      )}
+      {!state.bookmarks.length && (
+        <p className="k-hint">
+          No bookmarks yet. <a href="#/search">Search</a> for a film and tap Bookmark, or ask Claude to pick some for you.
+        </p>
+      )}
+      {doneFilms.length > 0 && (
+        <section>
+          <h2>
+            Watched films <span>{doneFilms.length}</span>
+          </h2>
+          <div className="k-row">{doneFilms.slice(0, 40).map((w) => titles.get(w.titleId)).map((t) => t && <Poster key={t.id} t={t} />)}</div>
+        </section>
+      )}
+    </main>
+  );
+}
+
+function Search({ state, active }: { state: State; active: boolean }) {
+  const [q, setQ] = useState("");
+  const [kind, setKind] = useState("");
+  const [sort, setSort] = useState("new");
+  const [res, setRes] = useState<{ total: number; titles: Title[]; extra?: Title[] } | null>(null);
+  const [msg, setMsg] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
+  const run = useRef(0);
+  const wanted = active || res !== null;
+
+  const fetchPage = useCallback(
+    async (offset: number) => {
+      const mine = ++run.current;
+      setBusy(true);
+      try {
+        const r = await call<{ total: number; titles: Title[]; extra?: Title[] }>(`titles?${new URLSearchParams({ q, kind, sort, offset: String(offset), limit: "60" })}`);
+        if (mine !== run.current) return;
+        setRes((old) => (offset && old ? { ...old, total: r.total, titles: [...old.titles, ...r.titles] } : r));
+        setMsg(null);
+      } catch (err) {
+        if (mine === run.current) setMsg(err instanceof Error ? err.message : "Search failed.");
+      } finally {
+        if (mine === run.current) setBusy(false);
+      }
+    },
+    [q, kind, sort],
+  );
+
+  useEffect(() => {
+    if (!wanted) return;
+    const t = setTimeout(() => void fetchPage(0), 250);
+    return () => clearTimeout(t);
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- run on filter changes and the first visit only
+  }, [fetchPage, active]);
+
+  const marked = new Set(state.bookmarks.map((b) => b.titleId));
+  return (
+    <main>
+      <h1>Search</h1>
+      <input className="k-input" type="search" value={q} onChange={(e) => setQ(e.target.value)} placeholder="Lithuanian or original title" aria-label="Search by title" autoCorrect="off" enterKeyHint="search" />
+      <div className="k-filters">
+        <select value={kind} onChange={(e) => setKind(e.target.value)} aria-label="Films or series">
+          <option value="">Films and series</option>
+          <option value="movie">Films</option>
+          <option value="series">Series</option>
+        </select>
+        <select value={sort} onChange={(e) => setSort(e.target.value)} aria-label="Order">
+          <option value="new">Newest first</option>
+          <option value="rating">Best rated first</option>
+          <option value="year">Latest year first</option>
+        </select>
+      </div>
+      {msg && <p className="k-error" role="alert">{msg}</p>}
+      {res && !res.total && !res.extra?.length && !busy && <p className="k-hint">Nothing found. Try fewer words or the other language.</p>}
+      {res?.extra && res.extra.length > 0 && (
+        <>
+          <p className="k-count">Found by original title</p>
+          <div className="k-grid">{res.extra.map((t) => <Poster key={t.id} t={t}>{marked.has(t.id) && <em>Bookmarked</em>}</Poster>)}</div>
+          {res.total > 0 && <h2>By Lithuanian title</h2>}
+        </>
+      )}
+      {res && res.total > 0 && <p className="k-count">{res.total === 1 ? "1 title" : `${res.total.toLocaleString("en")} titles`}</p>}
+      <div className="k-grid">
+        {res?.titles.map((t) => (
+          <Poster key={t.id} t={t}>
+            {marked.has(t.id) && <em>Bookmarked</em>}
+          </Poster>
+        ))}
+      </div>
+      {res && res.titles.length < res.total && (
+        <button className="k-btn k-wide" disabled={busy} onClick={() => void fetchPage(res.titles.length)}>
+          {busy ? "Loading…" : "Show more"}
+        </button>
+      )}
+    </main>
+  );
+}

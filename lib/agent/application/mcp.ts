@@ -13,6 +13,7 @@ import { listUsers, mintAgentToken, mintLoginLink } from "../infrastructure/acce
 // The grocery list's published surface only (hard rules §3): its family links.
 import { createFamilyLink } from "@/domains/grocery";
 import { currentPlan, learningReport, setPlan } from "@/domains/ponas";
+import { agentBookmark, agentFind, agentImport, agentLibrary, agentRefresh, agentSearch, kinoLink } from "@/domains/kino";
 import { newCorrelationId } from "../infrastructure/events";
 import { indexArea } from "../infrastructure/osmIndex";
 import { loadPayload } from "../infrastructure/repo";
@@ -32,6 +33,7 @@ Flow: 1) ask the owner for their Claude weekly usage % (/usage); note the time. 
 "More" in the same area = just call preview_briefs/get_briefs again: places already judged are excluded automatically.
 Discover mode (you name the places instead of judging a list): preview_discover (free) → owner yes → discover → search and check each place → submit_discoveries per use case → finish_run. Rules: get_rules, rule_history, update_rule (stored as a new version with your note; the owner can restore any version), restore_rule.
 The server stops you at caps ("CAP HIT"): stop, submit what you have, finish_run. Your verdicts are AI output and are shown as such.
+Films (the owner's filmai.in collection): filmai_find, filmai_search, filmai_library, filmai_bookmark, filmai_refresh_index; no pull or cost log needed for these.
 Access: for the grocery list use issue_grocery_link. When the owner needs to log in, or a new app, agent or device needs access, make it yourself — issue_login_link (list_users for who) or issue_agent_token — and give the owner the clickable URL. Never tell the owner to paste tokens into Vercel or anywhere else.`;
 
 const runId = { type: "string", description: "Pull id (run_…) from get_briefs" };
@@ -91,6 +93,13 @@ const TOOLS: McpTool[] = [
   { name: "issue_grocery_link", title: "Make a grocery list link", description: "Makes a new family link to the shared grocery list (/grocery?t=…, revocable in the grocery app) and returns the clickable URL. Give the owner this URL.", inputSchema: { type: "object", properties: { name: { type: "string", description: "Whose phone, e.g. 'owner iPhone'" } } } },
   { name: "learning_report", title: "Kid tablet: learning log", description: "Ponas kid tablet (sdk/ponas.js): per learning game the answers, first-try rate, bad apples, suns earned, active minutes, how often the time cap held suns back, and a verdict (too easy / too hard / guessing / ok); per mode, level, font and item the same. Plus suns spent on fun games. Use it to calibrate difficulty and scoring.", inputSchema: { type: "object", properties: { days: { type: "number", description: "Look back this many days (default 7, max 90)" }, game: { type: "string", description: "One game id, e.g. raidziu-rubai" } } }, annotations: { readOnlyHint: true } },
   { name: "learning_plan", title: "Kid tablet: learning plan", description: "The parent's learning plan for the Ponas tablet. Without plan: shows it. With plan (owner's words only): replaces it. plan = { focus: [{ game, mode?, mult (1-3, sun bonus), note? }], note?, cfg?: { playSec (play per sun, default 120), learnSec (min. learning per sun, 120), perSun (pluses per sun, 6), dayMax (20), start (3), enforce (true) } }. Focus lessons fill the sun mult× faster and their time cap is mult× looser. The tablet picks it up when online.", inputSchema: { type: "object", properties: { plan: { type: "object" } } } },
+  { name: "filmai_find", title: "Films: look up by name", description: "Looks up to 40 film or series names at once in the owner's collection (filmai.in, about 31,000 films and 10,000 series). Any language works: 'Inception 2010' finds 'Pradžia (2010)'. Add the year to avoid namesakes. Each hit: id | Lithuanian name (year) | kind | IMDb rating | genres | plot start. Best way to turn your own suggestions into ids.", inputSchema: { type: "object", properties: { names: { type: "array", items: { type: "string" } } }, required: ["names"] }, annotations: { readOnlyHint: true } },
+  { name: "filmai_search", title: "Films: browse the index", description: "Filters the whole index by words of the Lithuanian title, genre, years, rating and plot words. Names, genres and plots are Lithuanian (genres: Dramos, Komedijos, Trileriai, Veiksmo, Nuotykiai, Romantiniai, Kriminaliniai, Fantastiniai, Mistiniai, Moksliniai (sci-fi), Siaubo, Šeimai, Animaciniai, Dokumentika, Istoriniai, Biografiniai, Kariniai, Muzika, Sportas, Vesternai).", inputSchema: { type: "object", properties: { query: { type: "string", description: "Words of the title, all must match" }, plot_words: { type: "array", items: { type: "string" }, description: "Lithuanian word stems, any may match in plot or title, e.g. ['laiv','jūr']" }, kind: { type: "string", enum: ["movie", "series"] }, genre: { type: "string" }, year_from: { type: "number" }, year_to: { type: "number" }, min_rating: { type: "number" }, sort: { type: "string", enum: ["new", "rating", "year"] }, offset: { type: "number" }, limit: { type: "number", description: "≤ 200, default 60" }, full: { type: "boolean", description: "Whole plots" } } }, annotations: { readOnlyHint: true } },
+  { name: "filmai_bookmark", title: "Films: bookmarks and tags", description: "Changes the owner's one bookmark list, shared by all their apps. Up to 300 titles per call. mode add (default): bookmark, adding tags to those already there; set_tags: replace the tags; remove_tags: take the given tags off, keep the bookmark; delete: remove the bookmark. Tags apply to every item, an item can have its own too. note: one short line on why it fits.", inputSchema: { type: "object", properties: { items: { type: "array", items: { type: "object", properties: { id: { type: "string", description: "m… or s… id" }, tags: { type: "array", items: { type: "string" } }, note: { type: "string" } }, required: ["id"] } }, tags: { type: "array", items: { type: "string" } }, mode: { type: "string", enum: ["add", "set_tags", "remove_tags", "delete"] } }, required: ["items"] } },
+  { name: "filmai_library", title: "Films: bookmarks and history", description: "The owner's tags, bookmarks and watch history. Read it before suggesting anything. tag: only bookmarks with that tag.", inputSchema: { type: "object", properties: { tag: { type: "string" } } }, annotations: { readOnlyHint: true } },
+  { name: "filmai_refresh_index", title: "Films: refresh the index", description: "Reads the whole film list from filmai.in again; no video is opened. Repeat with the returned next until it says finished.", inputSchema: { type: "object", properties: { next: { type: "object", description: "From the previous answer; leave out to start" } } } },
+  { name: "filmai_import", title: "Films: load index rows", description: "For scripts: saves up to 1,000 index rows from a dump file.", inputSchema: { type: "object", properties: { rows: { type: "array", items: { type: "object" } } }, required: ["rows"] } },
+  { name: "issue_kino_link", title: "Make a Kino link", description: "Makes a new device link to the owner's film app Kino (/kino?t=…) and returns the clickable URL, shown once. The owner opens it on the phone and adds it to the Home Screen.", inputSchema: { type: "object", properties: { name: { type: "string", description: "Which device" } } } },
   { name: "issue_agent_token", title: "Make an agent token", description: "Makes a new revocable token for one agent, app or device (one per agent), shown once, plus the ready connector URL. Give the owner the URL; never ask them to set it up by hand.", inputSchema: { type: "object", properties: { name: { type: "string", description: "Who it's for, e.g. 'claude-voice', 'grocery-phone'" } }, required: ["name"] } },
 ];
 
@@ -215,6 +224,24 @@ export async function callAgentTool(name: string, args: Record<string, unknown>,
         }
         const c = await currentPlan();
         return textResult(`Learning plan (${c.updatedAt ? `changed ${c.updatedAt.toISOString().slice(0, 16)} by ${c.updatedBy}` : "not set yet"}):\n${JSON.stringify(c.plan, null, 1)}`, c.plan);
+      }
+      case "filmai_search":
+        return textResult(await agentSearch(args));
+      case "filmai_bookmark":
+        return textResult(await agentBookmark(args, ctx.agent));
+      case "filmai_find":
+        return textResult(await agentFind(args));
+      case "filmai_library":
+        return textResult(await agentLibrary(args));
+      case "filmai_refresh_index": {
+        const r = await agentRefresh(args);
+        return textResult(r.text, { next: r.next });
+      }
+      case "filmai_import":
+        return textResult(await agentImport(args));
+      case "issue_kino_link": {
+        const r = await kinoLink(typeof args.name === "string" ? args.name : "", ctx.baseUrl);
+        return textResult(`Kino link "${r.name}" (shown once; open it on the phone in Safari, then Share → Add to Home Screen):\n${r.url}`, r);
       }
       case "issue_agent_token": {
         const r = await mintAgentToken(String(args.name ?? ""), ctx.baseUrl);

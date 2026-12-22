@@ -1153,3 +1153,76 @@ model DockDrive {
   @@id([device, day])
   @@map("mappal_dock_drive")
 }
+
+// Kino (domains/kino): the owner's film index, bookmarks and watch history.
+// id = "m<stream_id>" for a film, "s<series_id>" for a series.
+model KinoTitle {
+  id           String   @id
+  kind         String // movie | series
+  name         String
+  originalName String?  @map("original_name")
+  search       String // names without accents, lower case
+  year         Int?
+  rating       Float?
+  genres       String   @default("")
+  plot         String   @default("")
+  poster       String   @default("")
+  added        Int?
+  position     Int      @default(0) // place in the provider's own order
+  gone         Boolean  @default(false)
+  seenAt       DateTime @default(now()) @map("seen_at")
+
+  @@index([kind, added])
+  @@map("kino_title")
+}
+
+model KinoBookmark {
+  titleId   String   @id @map("title_id")
+  tags      String[] @default([])
+  note      String   @default("")
+  addedBy   String   @default("me") @map("added_by")
+  removed   Boolean  @default(false)
+  createdAt DateTime @default(now()) @map("created_at")
+  updatedAt DateTime @map("updated_at")
+
+  @@map("kino_bookmark")
+}
+
+// One row per film or episode ("m1", "s2-1-3"): where you stopped and which version you used.
+model KinoWatch {
+  key       String   @id
+  titleId   String   @map("title_id")
+  season    Int?
+  episode   Int?
+  pos       Int      @default(0)
+  dur       Int      @default(0)
+  done      Boolean  @default(false)
+  removed   Boolean  @default(false)
+  lang      String?
+  voice     String?
+  quality   String?
+  updatedAt DateTime @map("updated_at")
+
+  @@index([updatedAt])
+  @@map("kino_watch")
+}
+
+// "provider" (encrypted login and add-on address), "prefs".
+model KinoSetting {
+  key       String   @id
+  value     String
+  updatedAt DateTime @updatedAt @map("updated_at")
+
+  @@map("kino_setting")
+}
+
+model KinoLink {
+  id         String    @id @default(cuid())
+  name       String
+  tokenHash  String    @unique @map("token_hash")
+  createdAt  DateTime  @default(now()) @map("created_at")
+  lastUsedAt DateTime? @map("last_used_at")
+  revokedAt  DateTime? @map("revoked_at")
+
+  @@map("kino_link")
+}

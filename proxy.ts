@@ -39,13 +39,16 @@ export default auth((req) => {
   // Z1 dictaphone (domains/dictaphone/infrastructure/auth.ts): own device token, checked by the route; health is public.
   const isDictaphone = req.nextUrl.pathname.startsWith("/api/dictaphone/");
 
+  // Kino (domains/kino/infrastructure/links.ts): the page is a shell; its API checks the device link itself.
+  const isKino = req.nextUrl.pathname === "/kino" || req.nextUrl.pathname.startsWith("/api/kino/");
+
   // Agent MCP connector (lib/agent/infrastructure/auth.ts): per-agent token in the URL.
   const isAgentMcp = req.nextUrl.pathname.startsWith("/api/agent/mcp/") || req.nextUrl.pathname.startsWith("/api/agent/v1/");
 
   // Family position for the kid tablet's mock GPS (lib/position.ts): own token, checked by the route.
   const isPosition = req.nextUrl.pathname === "/api/position";
 
-  if (isAuthApi || isAdminApi || isMagicLogin || isHealth || isDockApi || isCamper || isPosition ||isCarPage || isGrocery || isReading || isPonas || isDictaphone || isAgentMcp || isLoginPage) return NextResponse.next();
+  if (isAuthApi || isAdminApi || isMagicLogin || isHealth || isDockApi || isCamper || isPosition ||isCarPage || isGrocery || isReading || isPonas || isDictaphone || isKino || isAgentMcp || isLoginPage) return NextResponse.next();
 
   if (!isLoggedIn) {
     const loginUrl = new URL("/login", req.nextUrl.origin);
