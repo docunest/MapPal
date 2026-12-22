@@ -26,8 +26,8 @@ export const pushSchema = z
     opening_hours: z.string().trim().max(300).nullable().describe("OpenStreetMap syntax, e.g. 'Mo-Sa 09:00-21:30; Su,PH off'. '24/7' for places that never close. null ONLY after you looked and found nothing"),
     exceptions: z.array(z.object({ date: z.string().regex(/^\d{4}-\d{2}-\d{2}$/), hours: z.string().max(60).describe("'off' or '10:00-14:00'") })).max(20).default([]).describe("special days in the next weeks: holidays, Christmas, New Year, renovation"),
     hours_source: z.string().trim().max(300).optional().describe("where the hours come from: the shop's own page, Google Maps, …"),
-    summary: z.string().trim().max(300).describe("why stop here, own words; one or two short sentences"),
-    score: z.number().int().min(0).max(100).describe("50 = fine, 80 = worth a detour, 95 = a must"),
+    summary: z.string().trim().max(300).default("").describe("required unless closed_for_good: why stop here, own words; one or two short sentences"),
+    score: z.number().int().min(0).max(100).default(50).describe("50 = fine, 80 = worth a detour, 95 = a must"),
     rating: z.number().min(0).max(5).optional(),
     rating_count: z.number().int().min(0).optional(),
     rating_source: z.string().max(40).optional(),
@@ -46,6 +46,7 @@ export type PushPlace = z.infer<typeof pushSchema>;
 
 /** Hours the car can't read are worse than none: the assistant hears at once what's wrong. */
 export async function checkHours(p: PushPlace): Promise<string | null> {
+  if (!p.summary && !p.closed_for_good) return "summary is missing";
   if (!p.opening_hours) return p.opening_hours === null || p.closed_for_good ? null : "opening_hours is empty";
   const OH = await loadOpeningHours();
   try {
