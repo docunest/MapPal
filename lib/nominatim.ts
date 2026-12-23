@@ -6,7 +6,7 @@ import type { LatLng } from "./geo";
 
 const BASE = "https://nominatim.openstreetmap.org";
 
-async function nominatimGet<T>(path: string, params: Record<string, string>, cacheSeconds?: number): Promise<T> {
+export async function nominatimGet<T>(path: string, params: Record<string, string>, cacheSeconds?: number): Promise<T> {
   const url = new URL(path, BASE);
   for (const [k, v] of Object.entries({ format: "jsonv2", ...params })) url.searchParams.set(k, v);
   const res = await fetch(url, {

@@ -49,6 +49,10 @@ DeepSeek may receive: the place name, the place's coordinates, its nearby
 address and nearby objects, and public text about it. Never the user's own
 position, route, saved list or anything about the family.
 
+**Exception, voice search in the car** (owner, 2026-12-23: "pass all the context"): the spoken words as text, the
+local time, the van's position rounded to ~1 km and the destination's name. Only when someone asks by voice.
+See `domains/voice/README.md`.
+
 
 ## Google Places cost guardrails
 

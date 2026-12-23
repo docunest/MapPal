@@ -25,7 +25,7 @@ export interface AiResult {
 
 export interface AiClient {
   label: string;
-  chatJson(system: string, user: string, opts?: { maxTokens?: number }): Promise<AiResult>;
+  chatJson(system: string, user: string, opts?: { maxTokens?: number; effort?: "low" | "high" | "max" }): Promise<AiResult>;
 }
 
 export class AiCappedError extends Error {}
@@ -60,6 +60,7 @@ export function deepseekClient(deps: { usage: UsageGuard; store: UsageStore; fet
           ],
           response_format: { type: "json_object" },
           max_tokens: opts.maxTokens ?? 1500,
+          ...(opts.effort ? { reasoning_effort: opts.effort } : {}),
           temperature: 0.2,
           stream: false,
         }),
