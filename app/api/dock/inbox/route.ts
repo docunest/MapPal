@@ -6,6 +6,7 @@ import { dockCaller } from "@/lib/dock/auth";
 import { normalizeInbox, safeHeaders, safeQuery } from "@/lib/dock/inbox";
 import { dockItemJson } from "@/lib/dock/items";
 import { resolveShared } from "@/lib/dock/resolve";
+import { addedText, addVideos, BadRequest } from "@/domains/ponas";
 import { classifyLater, maybeCamp, rulesFor } from "@/lib/dock/classify";
 
 // /api/dock/inbox — the phone's share button. Send any time (the car can be
@@ -18,6 +19,8 @@ import { classifyLater, maybeCamp, rulesFor } from "@/lib/dock/classify";
 //   {"url": "https://maps.app.goo.gl/…"}                 a map link
 //   {"lat": 43.48, "lng": -3.52, "title": "Parking"}     raw coordinates
 //   optional: "title", "note", "from" (e.g. "Lukas iPhone")
+// With &to=kid the link goes to the kid tablet instead of the car: YouTube videos and playlists
+// join its video library (domains/ponas). Optional &theme=<theme id>, &series=<series id>.
 // Field names are matched leniently (lib/dock/inbox.ts). Every request is
 // logged without secrets (GET /api/dock/inbox/log, and on /dock).
 const fieldsSchema = z
@@ -82,6 +85,30 @@ async function log(req: Request, raw: string | null, status: number, outcome: st
   }
 }
 
+/** A parameter from the address, else from the body. */
+function param(req: Request, parsed: unknown, name: string): string | undefined {
+  const body = parsed && typeof parsed === "object" ? (parsed as Record<string, unknown>)[name] : undefined;
+  return new URL(req.url).searchParams.get(name)?.trim() || (typeof body === "string" ? body.trim() : "") || undefined;
+}
+
+async function sendToKid(req: Request, raw: string | null, parsed: unknown, caller: string) {
+  const f = normalizeInbox(parsed);
+  try {
+    const added = await addVideos([f.url, f.text].filter(Boolean).join("\n"), {
+      theme: param(req, parsed, "theme"), series: param(req, parsed, "series"), by: f.from ?? (caller === "token" ? "phone" : caller),
+    });
+    const message = addedText(added);
+    await log(req, raw, 201, `kid: ${message}`);
+    return NextResponse.json({ ok: true, message, added }, { status: 201 });
+  } catch (err) {
+    const status = err instanceof BadRequest ? 400 : 502;
+    const msg = err instanceof BadRequest ? err.message : `Could not add the video: ${err instanceof Error ? err.message : String(err)}`;
+    if (status === 502) console.error("[dock inbox kid]", err);
+    await log(req, raw, status, `kid: ${status} ${msg}`);
+    return NextResponse.json({ error: msg }, { status });
+  }
+}
+
 async function handle(req: Request) {
   const { raw, parsed } = await readBody(req);
   const caller = await dockCaller(req);
@@ -89,6 +116,8 @@ async function handle(req: Request) {
     await log(req, raw, 401, "401 wrong or missing token");
     return NextResponse.json({ error: "Wrong or missing dock token" }, { status: 401 });
   }
+
+  if (["kid", "kids", "ponas"].includes(param(req, parsed, "to")?.toLowerCase() ?? "")) return sendToKid(req, raw, parsed, caller);
 
   const fields = fieldsSchema.safeParse(normalizeInbox(parsed));
   if (!fields.success) {

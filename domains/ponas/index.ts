@@ -5,3 +5,4 @@ export { recordEvents, learningStats, learningReport } from "./application/event
 export { planForDevice, currentPlan, setPlan } from "./application/plan";
 export { health } from "./application/health";
 export { parsePlan, summarize, reportText } from "./domain/event";
+export { addVideos, addedText, organizeVideos, reportNoEmbed, videoLibraryText, videosForDevice } from "./application/video";

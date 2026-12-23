@@ -1268,3 +1268,59 @@ model KinoSize {
 
   @@map("kino_size")
 }
+
+// Ponas kid tablet, curated YouTube (domains/ponas): theme (tab) → series → video.
+model PonasVideoTheme {
+  id       String             @id
+  title    String
+  emoji    String             @default("📺")
+  color    String             @default("#8D6E63")
+  position Int                @default(0)
+  series   PonasVideoSeries[]
+
+  @@map("ponas_video_theme")
+}
+
+model PonasVideoSeries {
+  id         String          @id
+  themeId    String          @map("theme_id")
+  title      String
+  cover      String?
+  playlistId String?         @map("playlist_id")
+  position   Int             @default(0)
+  createdAt  DateTime        @default(now()) @map("created_at")
+  theme      PonasVideoTheme @relation(fields: [themeId], references: [id])
+  videos     PonasVideo[]
+
+  @@index([themeId])
+  @@map("ponas_video_series")
+}
+
+// id = YouTube video id. hidden: removed by the parent (a resent playlist doesn't bring it back).
+model PonasVideo {
+  id         String           @id
+  seriesId   String           @map("series_id")
+  title      String
+  channel    String?
+  channelId  String?          @map("channel_id")
+  thumb      String
+  seconds    Int?
+  embeddable Boolean          @default(true)
+  hidden     Boolean          @default(false)
+  position   Int              @default(0)
+  sentBy     String?          @map("sent_by")
+  createdAt  DateTime         @default(now()) @map("created_at")
+  series     PonasVideoSeries @relation(fields: [seriesId], references: [id])
+
+  @@index([seriesId])
+  @@map("ponas_video")
+}
+
+model PonasVideoConfig {
+  id         String @id
+  sessionMin Int    @default(25) @map("session_min")
+  dayMin     Int    @default(60) @map("day_min")
+  breakMin   Int    @default(30) @map("break_min")
+
+  @@map("ponas_video_config")
+}

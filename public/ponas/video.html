@@ -1,0 +1,296 @@
+<!doctype html>
+<html lang="lt">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,user-scalable=no,viewport-fit=cover">
+<meta name="referrer" content="strict-origin-when-cross-origin">
+<title>Ponas · Video</title>
+<!-- The kid tablet's video page (docunest/ANDROID-APPS ponas, VideoActivity) and its preview in any browser.
+     Plain JS on purpose: the tablet has ~1 GB of free memory. The list comes from /api/ponas/videos.
+     The time limits run in the app (the bar above this page), so they also hold on YouTube's own page. -->
+<style>
+  *{box-sizing:border-box;-webkit-tap-highlight-color:transparent;user-select:none;-webkit-user-select:none}
+  html,body{margin:0;height:100%;background:#FFF3E0;color:#3E2723;font-family:system-ui,Roboto,sans-serif;overflow:hidden}
+  button{font:inherit;color:inherit;border:0;background:none;padding:0;text-align:left;cursor:pointer}
+  #app{height:100%;display:flex;flex-direction:column}
+  .bar{flex:none;display:flex;gap:8px;padding:8px 10px;overflow-x:auto;scrollbar-width:none;align-items:center}
+  .bar::-webkit-scrollbar{display:none}
+  .tab{flex:none;height:52px;padding:0 20px;border-radius:26px;background:#FFFFFF99;font-size:19px;font-weight:700;color:#5D4037;white-space:nowrap}
+  .tab.on{background:var(--c);color:#fff}
+  .back{flex:none;width:52px;height:52px;border-radius:50%;background:#8D6E63;color:#fff;font-size:28px;text-align:center}
+  .bar h1{font-size:21px;margin:0 4px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .list{flex:1;overflow-y:auto;padding:4px 10px 24px;overscroll-behavior:contain}
+  .grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(160px,1fr));gap:12px}
+  .card{display:block;width:100%;border-radius:18px;overflow:hidden;background:#fff;box-shadow:0 2px 4px #0002}
+  .card:active{transform:scale(.97)}
+  .pic{position:relative;aspect-ratio:16/9;background:#D7CCC8}
+  .pic img{width:100%;height:100%;object-fit:cover;display:block}
+  .name{margin:7px 10px 9px;font-size:15px;font-weight:600;line-height:19px;height:38px;overflow:hidden;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical}
+  .chip{position:absolute;right:6px;bottom:8px;background:#000B;color:#fff;font-size:13px;font-weight:700;border-radius:8px;padding:2px 7px}
+  .seen{position:absolute;left:6px;top:6px;width:30px;height:30px;border-radius:50%;background:#43A047;color:#fff;font-size:19px;font-weight:700;text-align:center;line-height:30px}
+  .fill{position:absolute;left:0;bottom:0;height:6px;background:#E53935}
+  .again{display:flex;align-items:center;gap:14px;margin-bottom:14px;background:#fff;border-radius:18px;overflow:hidden;width:100%;box-shadow:0 2px 4px #0002}
+  .again .pic{width:170px;flex:none}
+  .again b{font-size:18px;display:block;margin-bottom:3px}
+  .again span{font-size:15px;line-height:1.25;max-height:38px;overflow:hidden;display:block}
+  .go{width:64px;height:64px;flex:none;margin:0 14px 0 auto;border-radius:50%;background:#43A047;color:#fff;font-size:30px;line-height:64px;text-align:center}
+  #watch{position:fixed;inset:0;background:#000;display:none;flex-direction:column}
+  #watch.on{display:flex}
+  #stage{position:relative;flex:1;min-height:0;background:#000}
+  #stage iframe{position:absolute;inset:0;width:100%;height:100%;border:0}
+  #more{display:none;flex:none;height:48%;background:#FFF3E0;padding-top:12px}
+  @media (orientation:portrait){#stage{flex:none;width:100%;aspect-ratio:16/9}#more{display:block;flex:1;height:auto}}
+  #out{position:absolute;left:8px;top:8px;z-index:3;opacity:.85}
+  .app #out{display:none}
+  #end{position:absolute;inset:0;z-index:2;background:#3E2723;display:none;align-items:center;justify-content:center;gap:22px}
+  #end.on{display:flex}
+  #end .card{width:min(52vw,300px);color:#3E2723}
+  #end .pic::after{content:"▶";position:absolute;inset:0;margin:auto;width:76px;height:76px;border-radius:50%;background:#43A047;color:#fff;font-size:36px;line-height:76px;text-align:center}
+  .round{width:84px;height:84px;border-radius:50%;background:#8D6E63;color:#fff;font-size:38px;line-height:84px;text-align:center}
+  .msg{text-align:center;font-size:20px;font-weight:700;color:#5D4037;padding:40px 20px;line-height:1.5}
+  .msg div{font-size:64px}
+</style>
+</head>
+<body>
+<div id="app"></div>
+<div id="watch">
+  <div id="stage"><button id="out" class="back" aria-label="Atgal">←</button><div id="player"></div><div id="end"></div></div>
+  <div id="more" class="list"></div>
+</div>
+<script>
+(function () {
+  'use strict';
+  var native = window.PonasVideo;                 // only on the tablet (VideoActivity)
+  if (native) document.body.classList.add('app');
+  function tell(m) { if (native) native.postMessage(JSON.stringify(m)); }
+
+  function load(k, d) { try { var v = JSON.parse(localStorage.getItem('video:' + k)); return v == null ? d : v; } catch (e) { return d; } }
+  function save(k, v) { try { localStorage.setItem('video:' + k, JSON.stringify(v)); } catch (e) { /* full: only progress is lost */ } }
+
+  var data = load('data', null), tab = load('tab', null), openSeries = null, failed = false;
+  var seen = load('seen', {});                    // id → { t: seconds, d: duration, done: 1, at: ms }
+  var current = null, player = null, apiAsked = false, playing = false;
+  var $ = function (id) { return document.getElementById(id); };
+
+  function el(tag, cls, text) { var e = document.createElement(tag); if (cls) e.className = cls; if (text != null) e.textContent = text; return e; }
+  function button(cls, text, fn) { var b = el('button', cls, text); b.addEventListener('click', fn); return b; }
+  function allSeries() { return data ? [].concat.apply([], data.themes.map(function (t) { return t.series; })) : []; }
+  function find(id) {
+    var out = null;
+    allSeries().forEach(function (s) { s.videos.forEach(function (v, i) { if (v.id === id) out = { series: s, video: v, index: i }; }); });
+    return out;
+  }
+  function clock(s) { var m = Math.floor(s / 60), r = Math.round(s % 60); return m + ':' + (r < 10 ? '0' : '') + r; }
+
+  // ---- browse ----
+  function picture(src, chip) {
+    var p = el('div', 'pic'), img = el('img');
+    img.loading = 'lazy'; img.alt = ''; img.src = src; img.onerror = function () { img.remove(); };
+    p.appendChild(img);
+    if (chip) p.appendChild(el('div', 'chip', chip));
+    return p;
+  }
+  function videoCard(v) {
+    var c = button('card', null, function () { play(v.id); }), s = seen[v.id];
+    var p = picture(v.thumb, v.sec ? clock(v.sec) : null);
+    if (s && s.done) p.appendChild(el('div', 'seen', '✓'));
+    else if (s && s.d) { var f = el('div', 'fill'); f.style.width = Math.min(100, 100 * s.t / s.d) + '%'; p.appendChild(f); }
+    c.appendChild(p); c.appendChild(el('div', 'name', v.title));
+    return c;
+  }
+  function message(icon, text) { var m = el('div', 'msg'); m.appendChild(el('div', null, icon)); m.appendChild(document.createTextNode(text)); return m; }
+
+  function render() {
+    var app = $('app'), old = app.querySelector('.list'), key = openSeries || 'tab:' + tab;
+    var top = old && old.dataset.key === key ? old.scrollTop : 0;
+    app.textContent = '';
+    var bar = el('div', 'bar'), list = el('div', 'list'), grid = el('div', 'grid');
+    list.dataset.key = key;
+    var themes = data ? data.themes : [];
+    var series = openSeries && allSeries().filter(function (s) { return s.id === openSeries; })[0];
+    if (series) {
+      bar.appendChild(button('back', '←', back));
+      bar.appendChild(el('h1', null, series.title));
+      series.videos.forEach(function (v) { grid.appendChild(videoCard(v)); });
+    } else {
+      openSeries = null;
+      if (!themes.length) list.appendChild(data ? message('📺', 'Filmukų dar nėra') : failed ? message('📶', 'Nėra interneto') : message('⏳', 'Kraunama…'));
+      var theme = themes.filter(function (t) { return t.id === tab; })[0] || themes[0];
+      themes.forEach(function (t) {
+        var b = button('tab' + (t === theme ? ' on' : ''), t.emoji + ' ' + t.title, function () { tab = t.id; save('tab', tab); render(); });
+        b.style.setProperty('--c', t.color);
+        bar.appendChild(b);
+      });
+      var last = lastWatched();
+      if (theme && last) list.appendChild(againCard(last));
+      if (theme) theme.series.forEach(function (s) {
+        // a series of one video opens that video
+        if (s.videos.length === 1) { grid.appendChild(videoCard(s.videos[0])); return; }
+        var c = button('card', null, function () { openSeries = s.id; render(); });
+        c.appendChild(picture(s.cover, '▤ ' + s.videos.length)); c.appendChild(el('div', 'name', s.title));
+        grid.appendChild(c);
+      });
+    }
+    list.appendChild(grid);
+    if (bar.childNodes.length) app.appendChild(bar);
+    app.appendChild(list);
+    list.scrollTop = top;
+  }
+  /** The newest unfinished video, or the one after the newest finished. */
+  function lastWatched() {
+    var ids = Object.keys(seen).sort(function (a, b) { return seen[b].at - seen[a].at; });
+    for (var i = 0; i < ids.length; i++) {
+      var f = find(ids[i]);
+      if (!f) continue;
+      return seen[ids[i]].done ? f.series.videos[f.index + 1] || null : f.video;
+    }
+    return null;
+  }
+  function againCard(v) {
+    var b = button('again', null, function () { play(v.id); }), t = el('div');
+    t.appendChild(el('b', null, 'Žiūrėti toliau')); t.appendChild(el('span', null, v.title));
+    b.appendChild(picture(v.thumb)); b.appendChild(t); b.appendChild(el('div', 'go', '▶'));
+    return b;
+  }
+
+  // ---- watch ----
+  function play(id) {
+    var f = find(id);
+    if (!f) return;
+    openSeries = f.series.videos.length > 1 ? f.series.id : null;
+    if (f.video.full) { openFull(id); return; }
+    current = id;
+    showWatch(f);
+    $('end').className = '';
+    var from = seen[id] && !seen[id].done && seen[id].t > 10 ? Math.floor(seen[id].t) : 0;
+    if (player && player.loadVideoById) player.loadVideoById({ videoId: id, startSeconds: from });
+    else if (!player) startPlayer(id, from);
+  }
+  function showWatch(f) {
+    $('watch').className = 'on';
+    var more = $('more'), grid = el('div', 'grid');
+    more.textContent = '';
+    f.series.videos.forEach(function (v) { if (v.id !== f.video.id) grid.appendChild(videoCard(v)); });
+    more.appendChild(grid); more.scrollTop = 0;
+  }
+  function openFull(id) {
+    mark(id, 0, 0);
+    if (native) { stop(); tell({ t: 'full', id: id }); return; }
+    location.href = 'https://m.youtube.com/watch?v=' + id;
+  }
+  function startPlayer(id, from) {
+    if (window.YT && YT.Player) { makePlayer(id, from); return; }
+    window.onYouTubeIframeAPIReady = function () { if (current) makePlayer(current, current === id ? from : 0); };
+    if (apiAsked) return;
+    apiAsked = true;
+    var s = document.createElement('script');
+    s.src = 'https://www.youtube.com/iframe_api';
+    s.onerror = function () { apiAsked = false; s.remove(); stop(); failed = true; $('app').textContent = ''; $('app').appendChild(message('📶', 'Nėra interneto')); setTimeout(render, 3000); };
+    document.head.appendChild(s);
+  }
+  function makePlayer(id, from) {
+    player = new YT.Player('player', {
+      host: 'https://www.youtube-nocookie.com', width: '100%', height: '100%', videoId: id,
+      playerVars: { autoplay: 1, playsinline: 1, rel: 0, fs: 0, iv_load_policy: 3, hl: 'lt', start: from, origin: location.origin },
+      events: {
+        onReady: function (e) { if (current && !document.hidden) e.target.playVideo(); },
+        onStateChange: function (e) {
+          // Only the chosen video may play: YouTube's own suggestions inside the player lead back to it.
+          if ((e.data === 1 || e.data === 3) && strayed()) { player.loadVideoById(current); return; }
+          setPlaying(e.data === 1 || e.data === 3);
+          if (e.data === 0 && current) ended();
+        },
+        onError: function (e) {
+          setPlaying(false);
+          var id = current;
+          if (!id) return;
+          if (e.data === 101 || e.data === 150) {   // the owner switched embedding off → YouTube's own page
+            var f = find(id);
+            if (f) { f.video.full = true; save('data', data); }
+            fetch('/api/ponas/videos', { method: 'POST', body: JSON.stringify({ noEmbed: id }) }).catch(function () {});
+            openFull(id);
+          } else { mark(id, 0, 0, true); ended(); }  // removed or broken: offer the next one
+        }
+      }
+    });
+  }
+  function strayed() {
+    var d = player.getVideoData && player.getVideoData();
+    return !!(current && d && d.video_id && d.video_id !== current);
+  }
+  function setPlaying(on) { playing = on; tell({ t: 'play', on: on }); }
+  function mark(id, t, d, done) {
+    seen[id] = { t: t, d: d, at: Date.now() };
+    if (done) seen[id].done = 1;
+    save('seen', seen);
+  }
+  function progress() {
+    if (!current || !player || !player.getCurrentTime || strayed()) return;
+    var t = player.getCurrentTime(), d = player.getDuration();
+    if (t > 3 && d > 0) mark(current, t, d, t / d > 0.95);
+  }
+  setInterval(function () {
+    if (!playing) return;
+    tell({ t: 'play', on: true });                 // a heartbeat: the app's clock runs only while these come
+    progress();
+  }, 2000);
+
+  function ended() {
+    var f = find(current);
+    mark(current, 0, 0, true);
+    if (player && player.stopVideo) player.stopVideo();
+    setPlaying(false);
+    var end = $('end'), next = f && f.series.videos[f.index + 1];
+    end.textContent = '';
+    if (next) {
+      var c = videoCard(next);
+      end.appendChild(c);
+    }
+    end.appendChild(button('round', '▤', function () { stop(); render(); }));
+    end.className = 'on';
+  }
+  function stop() {
+    progress();
+    current = null;
+    if (player && player.stopVideo) player.stopVideo();
+    setPlaying(false);
+    $('watch').className = ''; $('end').className = '';
+  }
+  /** Also the app's back arrow. True when there was somewhere to go back to. */
+  function back() {
+    if ($('watch').className) { stop(); render(); return true; }
+    if (openSeries) { openSeries = null; render(); return true; }
+    return false;
+  }
+  window.ponasBack = back;
+  window.ponasPause = function () { progress(); if (player && player.pauseVideo) player.pauseVideo(); };
+  window.ponasResume = function () { if (current && !$('end').className && player && player.playVideo) player.playVideo(); };
+  $('out').addEventListener('click', back);
+  document.addEventListener('visibilitychange', function () { if (document.hidden) window.ponasPause(); else refresh(); });
+  window.addEventListener('contextmenu', function (e) { e.preventDefault(); });
+
+  // ---- the list ----
+  function refresh() {
+    return fetch('/api/ponas/videos', { cache: 'no-store' }).then(function (r) { if (!r.ok) throw new Error(r.status); return r.json(); }).then(function (d) {
+      failed = false;
+      tell({ t: 'limits', session: d.limits.sessionMin, day: d.limits.dayMin, 'break': d.limits.breakMin });
+      if (JSON.stringify(d) === JSON.stringify(data)) return;
+      data = d; save('data', d);
+      if (!$('watch').className) render();
+    }).catch(function () { failed = true; if (!data) render(); });
+  }
+  setInterval(function () { if (!document.hidden && !playing) refresh(); }, 60000);
+
+  render();
+  // Back from YouTube's own page: #done=<id> it played to the end, #back=<id> the child left it.
+  var m = location.hash.match(/^#(done|back)=([\w-]{11})$/), from = m && find(m[2]);
+  if (from) {
+    history.replaceState(null, '', location.pathname);
+    if (from.series.videos.length > 1) openSeries = from.series.id;
+    if (m[1] === 'done') { current = m[2]; showWatch(from); ended(); } else render();
+  }
+  refresh();
+})();
+</script>
+</body>
+</html>

@@ -34,7 +34,8 @@ export default auth((req) => {
 
   // Ponas kid tablet (domains/ponas): the games post their learning log and read the learning plan;
   // health is public. Stats and changing the plan check the MapPal login in the route.
-  const isPonas = req.nextUrl.pathname.startsWith("/api/ponas/");
+  // /ponas/video.html is the tablet's video page (a shell; its list is public).
+  const isPonas = req.nextUrl.pathname.startsWith("/api/ponas/") || req.nextUrl.pathname === "/ponas/video.html";
 
   // Z1 dictaphone (domains/dictaphone/infrastructure/auth.ts): own device token, checked by the route; health is public.
   const isDictaphone = req.nextUrl.pathname.startsWith("/api/dictaphone/");

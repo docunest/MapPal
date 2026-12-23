@@ -3,6 +3,7 @@
 One line per decision: `YYYY-MM-DD — decision — reason`. Newest on top.
 Never re-argue a logged decision without new facts.
 
+- 2026-12-23 — Ponas videos: curated YouTube in `domains/ponas`, sent with the car share link plus `&to=kid`; 25 min a session, 1 h a day, same PIN — owner. 30 min break between sessions, extra time on top of the day — agent default.
 - 2026-11-25 — Reading voices: the child switches between all allowed voices in the game (speaker tap = next voice) and the stats record what he played; the parent only sets the default and blocks bad clips — owner.
 - 2026-11-25 — Reading word management (domains/reading/DESIGN.md): words, photos and voices in the backend for all games; parent mode in the MapPal web app; letter by letter in sounds and names (sounds default), per-word override incl. own recording; every answer logs the voice and mode played; status changes suggested, parent confirms; Azure key on Vercel; media files in Postgres by hash; games cache and auto-update — owner ("Go, build it").
 - 2026-11-25 — Reading API has no token of its own: the game posts answers openly (validated), the summary uses the MapPal login; replaces the one-token decision of 2026-11-24 — owner ("stop making fake security").
