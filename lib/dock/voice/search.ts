@@ -1,4 +1,4 @@
-import { KINDS, SYSTEM, aiContext, kmBetween, planSchema, tidy, unchecked, type Ask, type Found, type Kind, type LatLng, type Plan } from "../domain/plan";
+import { KINDS, SYSTEM, aiContext, kmBetween, planSchema, tidy, unchecked, type Ask, type Found, type Kind, type LatLng, type Plan } from "./plan";
 
 /** What the search needs from outside (infrastructure/live.ts; fakes in the tests). */
 export interface Ports {

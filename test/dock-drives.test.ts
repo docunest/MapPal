@@ -15,3 +15,12 @@ test("dock drives: newest version wins", () => {
   assert.equal(newer({ updatedAt: new Date(10) }, 5), false);
   assert.equal(newer({ updatedAt: new Date(10) }, 11), true);
 });
+
+test("a driven day only grows: pieces are added, one that got longer is kept once", async () => {
+  const { mergePoly } = await import("../lib/dock/drives");
+  const a = "_p~iF~ps|U_ulLnnqC", longer = "_p~iF~ps|U_ulLnnqC_mqNvxq`@", other = "_c`|@_c`|@AA";
+  assert.equal(mergePoly(a, longer).poly, longer);
+  assert.equal(mergePoly(longer, a).poly, longer);
+  assert.deepEqual(mergePoly(`${longer} ${other}`, other), { poly: `${longer} ${other}`, points: 5 });
+  assert.equal(mergePoly(a, other).poly, `${a} ${other}`);
+});

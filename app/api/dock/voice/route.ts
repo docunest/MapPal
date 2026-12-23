@@ -1,10 +1,10 @@
 import { NextResponse } from "next/server";
-import { askSchema, livePorts, voiceSearch } from "@/domains/voice";
+import { askSchema, livePorts, voiceSearch } from "@/lib/dock/voice";
 import { AiCappedError } from "@/lib/ai/deepseek";
 import { dockCaller } from "@/lib/dock/auth";
 
 // POST /api/dock/voice {text, at, localTime?, destination?} (dock token) — what was said in the car
-// (written out on the unit; no sound comes here) → places for its map. See domains/voice/README.md.
+// (written out on the unit; no sound comes here) → places for its map. See lib/dock/voice/README.md.
 export const maxDuration = 60;
 
 export async function POST(req: Request) {

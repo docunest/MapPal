@@ -51,7 +51,7 @@ position, route, saved list or anything about the family.
 
 **Exception, voice search in the car** (owner, 2026-12-23: "pass all the context"): the spoken words as text, the
 local time, the van's position rounded to ~1 km and the destination's name. Only when someone asks by voice.
-See `domains/voice/README.md`.
+See `lib/dock/voice/README.md`.
 
 
 ## Google Places cost guardrails

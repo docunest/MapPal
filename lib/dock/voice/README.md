@@ -4,7 +4,7 @@
 
 1. The unit writes the words out itself; **no sound is sent anywhere**. Only the text comes here.
 2. DeepSeek works out what was meant (small recognisers mangle Spanish and Portuguese names) → a plan
-   (`domain/plan.ts`): a named place, or kinds / a brand near here, the route, the destination or a town. Its reply is checked;
+   (`plan.ts`): a named place, or kinds / a brand near here, the route, the destination or a town. Its reply is checked;
    unknown kinds are dropped. It never supplies places or coordinates itself.
 3. Places come from OpenStreetMap: Nominatim (one request a second), and the monthly packs along the route.
 4. What can't be checked (opening hours, prices, electricity) is said in `unchecked`, never guessed.

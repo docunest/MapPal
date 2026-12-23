@@ -105,3 +105,24 @@ test("the route's last kilometres keep a town's loops", () => {
   assert.ok(far < 5, `far ${far}`);
   assert.ok(near > 60, `near ${near}`);
 });
+
+test("of the router's alternatives, the one as long as Waze's", async () => {
+  const { likeWaze } = await import("../lib/dock/road");
+  const r = [{ distance: 2000 }, { distance: 2600 }, { distance: 4000 }];
+  assert.equal(likeWaze(r, 2637)!.distance, 2600);
+  assert.equal(likeWaze(r)!.distance, 2000);
+  assert.equal(likeWaze(r, 9000)!.distance, 2000); // none is like it
+});
+
+test("a direction with no road in it: asks again without", async () => {
+  const { osrmRoute } = await import("../lib/dock/road");
+  const urls: string[] = [];
+  const f = (async (u: string) => {
+    urls.push(u);
+    return new Response(JSON.stringify(urls.length === 1 ? { code: "NoSegment" } : { routes: [{ distance: 10, duration: 1, geometry: { coordinates: [[-4, 36], [-4.01, 36.01]] } }] }), { status: urls.length === 1 ? 400 : 200 });
+  }) as unknown as typeof fetch;
+  const r = await osrmRoute({ lat: 36, lng: -4 }, { lat: 36.01, lng: -4.01 }, f, { heading: 271.4 });
+  assert.match(urls[0], /bearings=271,50;/);
+  assert.doesNotMatch(urls[1], /bearings/);
+  assert.equal(r.distanceM, 10);
+});

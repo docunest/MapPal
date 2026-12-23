@@ -2,7 +2,7 @@ import { NextResponse } from "next/server";
 import { prisma } from "@/lib/db";
 import { describeDbError } from "@/lib/dbErrors";
 import { dockCaller } from "@/lib/dock/auth";
-import { drivePutSchema, newer } from "@/lib/dock/drives";
+import { drivePutSchema, mergePoly, newer } from "@/lib/dock/drives";
 
 export const maxDuration = 30;
 
@@ -23,15 +23,21 @@ export async function GET(req: Request) {
   }
 }
 
-// PUT {device, day, poly, points, updatedAt} — stored when newer than what's there.
+// PUT {device, day, poly, points, updatedAt} — a driven day is added to what's there, never replaced;
+// an import (fp:…) is stored when newer.
 export async function PUT(req: Request) {
   if (!(await dockCaller(req))) return NextResponse.json({ error: "Wrong or missing dock token" }, { status: 401 });
   const parsed = drivePutSchema.safeParse(await req.json().catch(() => null));
   if (!parsed.success) return NextResponse.json({ error: parsed.error.flatten() }, { status: 400 });
-  const { device, day, poly, points, updatedAt } = parsed.data;
+  const { device, day } = parsed.data;
+  let { poly, points, updatedAt } = parsed.data;
   try {
     const stored = await prisma.dockDrive.findUnique({ where: { device_day: { device, day } } });
-    if (!newer(stored, updatedAt)) return NextResponse.json({ stored: false, updatedAt: stored!.updatedAt.getTime() });
+    if (stored && !day.startsWith("fp:")) {
+      ({ poly, points } = mergePoly(stored.poly, poly));
+      if (poly === stored.poly) return NextResponse.json({ stored: false, updatedAt: stored.updatedAt.getTime() });
+      updatedAt = Math.max(updatedAt, stored.updatedAt.getTime() + 1);
+    } else if (!newer(stored, updatedAt)) return NextResponse.json({ stored: false, updatedAt: stored!.updatedAt.getTime() });
     await prisma.dockDrive.upsert({
       where: { device_day: { device, day } },
       create: { device, day, poly, points, updatedAt: new Date(updatedAt) },

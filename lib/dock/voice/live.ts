@@ -4,8 +4,8 @@ import { osrmRoute, type RoadLayer } from "@/lib/dock/road";
 import { nominatimGet } from "@/lib/nominatim";
 import { sourceContext } from "@/lib/sources/runtime";
 import { dbUsageStore } from "@/lib/sources/usageDb";
-import type { Ports } from "../application/search";
-import { KINDS, kmBetween, type Found, type Kind, type LatLng } from "../domain/plan";
+import type { Ports } from "./search";
+import { KINDS, kmBetween, type Found, type Kind, type LatLng } from "./plan";
 
 const title = (k: string) => k.charAt(0).toUpperCase() + k.slice(1).replace(/_/g, " ");
 

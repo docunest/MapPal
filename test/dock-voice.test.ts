@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { voiceSearch, type Ports } from "../application/search";
-import { aiContext, planSchema, tidy, type Ask, type Found } from "../domain/plan";
+import { voiceSearch, type Ports } from "../lib/dock/voice/search";
+import { aiContext, planSchema, tidy, type Ask, type Found } from "../lib/dock/voice/plan";
 
 const ask: Ask = { text: "find diesel", at: { lat: 36.71234, lng: -4.42345 }, destination: { lat: 36.74, lng: -5.16, name: "Ronda" } };
 const at = (name: string, lat: number, lng: number, km = 0): Found => ({ id: name, name, kind: "x", lat, lng, km });

@@ -243,13 +243,34 @@ export function simplifyRoute(line: LatLng[], endM = 6000): LatLng[] {
   return [...simplify(line.slice(0, cut + 1), 25), ...simplify(line.slice(cut), 3).slice(1)];
 }
 
-/** Driving route from the OSRM public server: the line (simplified to ~25 m, the end finer) and totals. */
-export async function osrmRoute(from: LatLng, to: LatLng, fetchFn: typeof fetch = fetch) {
-  const u = `https://router.project-osrm.org/route/v1/driving/${from.lng},${from.lat};${to.lng},${to.lat}?overview=full&geometries=geojson`;
-  const res = await fetchFn(u, { headers: { "User-Agent": UA }, signal: AbortSignal.timeout(15_000) });
-  if (!res.ok) throw new Error(`router ${res.status}`);
-  const j = (await res.json()) as { code?: string; routes?: Array<{ distance: number; duration: number; geometry: { coordinates: [number, number][] } }> };
-  const r = j.routes?.[0];
+type OsrmRoute = { distance: number; duration: number; geometry: { coordinates: [number, number][] } };
+
+/** The one most like Waze's: closest in length when that's within 15 %, else the router's own first choice. */
+export function likeWaze<T extends { distance: number }>(routes: T[], lengthM?: number): T | undefined {
+  if (!lengthM || routes.length < 2) return routes[0];
+  const off = (r: T) => Math.abs(r.distance - lengthM) / lengthM;
+  const best = routes.reduce((a, b) => (off(b) < off(a) ? b : a));
+  return off(best) <= 0.15 ? best : routes[0];
+}
+
+/**
+ * Driving route from the OSRM public server: the line (simplified to ~25 m, the end finer) and totals.
+ * [heading]: the way the car is driving, so a new route after a detour doesn't start with a U-turn.
+ * [lengthM]: how long Waze's own route is; of the router's alternatives the closest one is taken.
+ */
+export async function osrmRoute(from: LatLng, to: LatLng, fetchFn: typeof fetch = fetch, opts: { heading?: number; lengthM?: number } = {}) {
+  const ask = async (heading?: number) => {
+    const extra = (heading === undefined ? "" : `&bearings=${Math.round(heading) % 360},50;`) + (opts.lengthM ? "&alternatives=3" : "");
+    const u = `https://router.project-osrm.org/route/v1/driving/${from.lng},${from.lat};${to.lng},${to.lat}?overview=full&geometries=geojson${extra}`;
+    const res = await fetchFn(u, { headers: { "User-Agent": UA }, signal: AbortSignal.timeout(15_000) });
+    const j = (await res.json().catch(() => ({}))) as { code?: string; routes?: OsrmRoute[] };
+    return { status: res.status, ok: res.ok, code: j.code, routes: j.routes ?? [] };
+  };
+  let j = await ask(opts.heading);
+  // No road in that direction (a car park, a wrong compass): any direction then.
+  if (opts.heading !== undefined && !j.routes.length) j = await ask();
+  if (!j.ok) throw new Error(`router ${j.status}`);
+  const r = likeWaze(j.routes, opts.lengthM);
   if (!r) throw new Error(`no route (${j.code ?? "?"})`);
   const full = r.geometry.coordinates.map(([lng, lat]) => ({ lat, lng }));
   return { distanceM: Math.round(r.distance), durationS: Math.round(r.duration), line: simplifyRoute(full) };
