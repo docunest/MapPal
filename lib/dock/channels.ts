@@ -27,8 +27,11 @@ export async function lookUpChannels(handles: string[], fetchImpl: typeof fetch 
       try {
         const r = await fetchImpl(`https://www.googleapis.com/youtube/v3/channels?${q}`, { headers: { "X-Goog-Api-Key": key() }, signal: AbortSignal.timeout(8000), cache: "force-cache", next: { revalidate: 30 * 86400 } } as RequestInit);
         if (r.status === 400 || r.status === 404) { out[h] = null; continue; }
-        const j = (await r.json()) as { items?: ApiItem[]; error?: { message?: string } };
-        if (r.status === 401 || r.status === 403 || r.status === 429) { off = new YouTubeOff(`YouTube Data API ${r.status}: ${j.error?.message?.slice(0, 200) ?? ""}`); break; }
+        const j = (await r.json()) as { items?: ApiItem[]; error?: { message?: string; details?: { reason?: string; metadata?: { consumer?: string } }[] } };
+        if (r.status === 401 || r.status === 403 || r.status === 429) { 
+          // The reason and the project number say which switch in Google's console is missing (neither is a secret).
+          const d = j.error?.details?.find((x) => x.reason);
+          off = new YouTubeOff(`YouTube Data API ${r.status}: ${j.error?.message?.slice(0, 200) ?? ""} ${d?.reason ?? ""} ${d?.metadata?.consumer ?? ""}`.trim()); break; }
         if (r.ok) out[h] = readChannel(h, j.items?.[0]);
       } catch { /* left out: asked again next time */ }
     }
