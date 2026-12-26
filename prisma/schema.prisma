@@ -413,6 +413,23 @@ model CamperEvent {
   @@map("mappal_camper_event")
 }
 
+// The Z1 app's own log (docunest/android-apps camper/…/LogShip.kt): crashes,
+// warnings, what the controller did. Separate from the dock's log, whose read
+// token is public. Capped (lib/camper/logs.ts), oldest rows go first.
+model CamperLog {
+  id      BigInt   @id @default(autoincrement())
+  at      DateTime
+  seq     BigInt   @unique
+  version String
+  level   String
+  tag     String
+  msg     String
+  bytes   Int
+
+  @@index([at])
+  @@map("mappal_camper_log")
+}
+
 // --- Scenarios (docs/PLAN.md: "Scenarios and regions", "Agent pipeline") ----
 
 enum StopStatus {

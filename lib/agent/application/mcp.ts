@@ -15,6 +15,7 @@ import { createFamilyLink } from "@/domains/grocery";
 import { addedText, addVideos, currentPlan, learningReport, organizeVideos, setPlan, videoLibraryText } from "@/domains/ponas";
 import { agentBookmark, agentFind, agentImport, agentLibrary, agentRefresh, agentSearch, agentSizes, kinoLink } from "@/domains/kino";
 import { appStatusText, camperAppStatus, requestCamperUpdate } from "@/lib/camper/app";
+import { camperLogs, logsText } from "@/lib/camper/logs";
 import { exploreBrief, explorePush, pushSchema, pushText } from "@/lib/explore";
 import { newCorrelationId } from "../infrastructure/events";
 import { indexArea } from "../infrastructure/osmIndex";
@@ -38,7 +39,7 @@ The server stops you at caps ("CAP HIT"): stop, submit what you have, finish_run
 Car Explore ("index now", "index this area", "find me shops / snacks / places around"): explore_brief(mode "now" or "area") → do what it says → explore_push in batches. No pull, approval or cost log needed: the owner asking is the yes. Opening hours are the point of it.
 Films (the owner's filmai.in collection): filmai_find, filmai_search, filmai_library, filmai_bookmark, filmai_refresh_index; no pull or cost log needed for these.
 Kid tablet videos (curated YouTube in Ponas): video_library, video_add, video_organize; add only what the owner chose.
-Camper wall screen (Z1) app: camper_status (version, online), camper_update (install the newest release now).
+Camper wall screen (Z1) app: camper_status (version, online), camper_update (install the newest release now), camper_logs (its log).
 Access: for the grocery list use issue_grocery_link. When the owner needs to log in, or a new app, agent or device needs access, make it yourself — issue_login_link (list_users for who) or issue_agent_token — and give the owner the clickable URL. Never tell the owner to paste tokens into Vercel or anywhere else.`;
 
 const runId = { type: "string", description: "Pull id (run_…) from get_briefs" };
@@ -113,6 +114,7 @@ const TOOLS: McpTool[] = [
   { name: "issue_kino_link", title: "Make a Kino link", description: "Makes a new device link to the owner's film app Kino (/kino?t=…) and returns the clickable URL, shown once. The owner opens it on the phone and adds it to the Home Screen.", inputSchema: { type: "object", properties: { name: { type: "string", description: "Which device" } } } },
   { name: "camper_status", title: "Z1: app version", description: "The camper's Z1 wall screen: online or not, last seen, installed app version and what its updater says. No readings.", inputSchema: { type: "object", properties: {} }, annotations: { readOnlyHint: true } },
   { name: "camper_update", title: "Z1: update now", description: "Tells the Z1 to check for a new camper app release and install it now. It also does this by itself every 6 hours. Check the result with camper_status.", inputSchema: { type: "object", properties: {} } },
+  { name: "camper_logs", title: "Z1: app log", description: "The Z1 camper app's own log, newest lines last: crashes, warnings, what the controller did. Sent every minute while online.", inputSchema: { type: "object", properties: { hours: { type: "number", description: "How far back, default 24" }, errors_only: { type: "boolean", description: "Only warnings, errors and crashes" }, tag: { type: "string", description: "Camper, dictaphone, camper-update, camper-log, AndroidRuntime (crashes) …" }, q: { type: "string", description: "Text to look for" }, limit: { type: "number", description: "≤ 1000, default 200" } } }, annotations: { readOnlyHint: true } },
   { name: "issue_agent_token", title: "Make an agent token", description: "Makes a new revocable token for one agent, app or device (one per agent), shown once, plus the ready connector URL. Give the owner the URL; never ask them to set it up by hand.", inputSchema: { type: "object", properties: { name: { type: "string", description: "Who it's for, e.g. 'claude-voice', 'grocery-phone'" } }, required: ["name"] } },
 ];
 
@@ -283,6 +285,16 @@ export async function callAgentTool(name: string, args: Record<string, unknown>,
       case "camper_update": {
         const r = await requestCamperUpdate(`agent:${ctx.agent}`);
         return textResult(`${r.queued ? "Update check sent." : "NOT sent."} ${appStatusText(r.status)}`, r, !r.queued);
+      }
+      case "camper_logs": {
+        const rows = await camperLogs({
+          since: new Date(Date.now() - (num(args.hours) ?? 24) * 3600_000),
+          errorsOnly: args.errors_only === true,
+          tag: typeof args.tag === "string" ? args.tag : undefined,
+          q: typeof args.q === "string" ? args.q : undefined,
+          limit: Math.min(1000, num(args.limit) ?? 200),
+        });
+        return textResult(rows.length ? logsText(rows) : "No log lines match (the Z1 sends logs from app 1.21 on).");
       }
       case "issue_agent_token": {
         const r = await mintAgentToken(String(args.name ?? ""), ctx.baseUrl);
