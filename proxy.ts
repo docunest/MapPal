@@ -18,7 +18,7 @@ export default auth((req) => {
   const isDockApi = req.nextUrl.pathname.startsWith("/api/dock");
   // Camper control (lib/camper/auth.ts): the Z1 and the owner's link use a
   // token; the /camper page asks for it when there's no session.
-  const isCamper = req.nextUrl.pathname.startsWith("/api/camper") || req.nextUrl.pathname === "/camper";
+  const isCamper = req.nextUrl.pathname.startsWith("/api/camper") || req.nextUrl.pathname === "/camper" || req.nextUrl.pathname === "/camper/manifest.webmanifest";
   // Car places on the phone with the dock token (/car#t=<token>, kept in the
   // browser): the page is only a shell, its data needs the token (/api/dock).
   const isCarPage = req.nextUrl.pathname === "/car";
