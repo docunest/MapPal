@@ -546,6 +546,12 @@ export default function CamperPage() {
           <History call={getJson} devices={devices} />
         </>
       )}
+      {s?.app && (
+        <footer style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 8, fontSize: 13, color: C.mute }}>
+          <span>App {s.app}{s.update ? ` · ${s.update.status}` : ""}</span>
+          {s.update && <Btn label="Check for update" color={C.mute} onClick={() => send("Check for update", { action: "update" })} />}
+        </footer>
+      )}
     </main>
   );
 }

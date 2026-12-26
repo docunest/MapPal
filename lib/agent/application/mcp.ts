@@ -14,6 +14,7 @@ import { listUsers, mintAgentToken, mintLoginLink } from "../infrastructure/acce
 import { createFamilyLink } from "@/domains/grocery";
 import { addedText, addVideos, currentPlan, learningReport, organizeVideos, setPlan, videoLibraryText } from "@/domains/ponas";
 import { agentBookmark, agentFind, agentImport, agentLibrary, agentRefresh, agentSearch, agentSizes, kinoLink } from "@/domains/kino";
+import { appStatusText, camperAppStatus, requestCamperUpdate } from "@/lib/camper/app";
 import { exploreBrief, explorePush, pushSchema, pushText } from "@/lib/explore";
 import { newCorrelationId } from "../infrastructure/events";
 import { indexArea } from "../infrastructure/osmIndex";
@@ -37,6 +38,7 @@ The server stops you at caps ("CAP HIT"): stop, submit what you have, finish_run
 Car Explore ("index now", "index this area", "find me shops / snacks / places around"): explore_brief(mode "now" or "area") → do what it says → explore_push in batches. No pull, approval or cost log needed: the owner asking is the yes. Opening hours are the point of it.
 Films (the owner's filmai.in collection): filmai_find, filmai_search, filmai_library, filmai_bookmark, filmai_refresh_index; no pull or cost log needed for these.
 Kid tablet videos (curated YouTube in Ponas): video_library, video_add, video_organize; add only what the owner chose.
+Camper wall screen (Z1) app: camper_status (version, online), camper_update (install the newest release now).
 Access: for the grocery list use issue_grocery_link. When the owner needs to log in, or a new app, agent or device needs access, make it yourself — issue_login_link (list_users for who) or issue_agent_token — and give the owner the clickable URL. Never tell the owner to paste tokens into Vercel or anywhere else.`;
 
 const runId = { type: "string", description: "Pull id (run_…) from get_briefs" };
@@ -109,6 +111,8 @@ const TOOLS: McpTool[] = [
   { name: "filmai_import", title: "Films: load index rows", description: "For scripts: saves up to 1,000 index rows from a dump file.", inputSchema: { type: "object", properties: { rows: { type: "array", items: { type: "object" } } }, required: ["rows"] } },
   { name: "filmai_sizes", title: "Films: file sizes", description: "For the collector script (domains/kino/README.md): saves file sizes and answers which titles to look up next.", inputSchema: { type: "object", properties: { rows: { type: "array", items: { type: "object" } }, limit: { type: "number", description: "How many next ids, ≤ 200" } } } },
   { name: "issue_kino_link", title: "Make a Kino link", description: "Makes a new device link to the owner's film app Kino (/kino?t=…) and returns the clickable URL, shown once. The owner opens it on the phone and adds it to the Home Screen.", inputSchema: { type: "object", properties: { name: { type: "string", description: "Which device" } } } },
+  { name: "camper_status", title: "Z1: app version", description: "The camper's Z1 wall screen: online or not, last seen, installed app version and what its updater says. No readings.", inputSchema: { type: "object", properties: {} }, annotations: { readOnlyHint: true } },
+  { name: "camper_update", title: "Z1: update now", description: "Tells the Z1 to check for a new camper app release and install it now. It also does this by itself every 6 hours. Check the result with camper_status.", inputSchema: { type: "object", properties: {} } },
   { name: "issue_agent_token", title: "Make an agent token", description: "Makes a new revocable token for one agent, app or device (one per agent), shown once, plus the ready connector URL. Give the owner the URL; never ask them to set it up by hand.", inputSchema: { type: "object", properties: { name: { type: "string", description: "Who it's for, e.g. 'claude-voice', 'grocery-phone'" } }, required: ["name"] } },
 ];
 
@@ -271,6 +275,14 @@ export async function callAgentTool(name: string, args: Record<string, unknown>,
       case "issue_kino_link": {
         const r = await kinoLink(typeof args.name === "string" ? args.name : "", ctx.baseUrl);
         return textResult(`Kino link "${r.name}" (shown once; open it on the phone in Safari, then Share → Add to Home Screen):\n${r.url}`, r);
+      }
+      case "camper_status": {
+        const r = await camperAppStatus();
+        return textResult(appStatusText(r), r);
+      }
+      case "camper_update": {
+        const r = await requestCamperUpdate(`agent:${ctx.agent}`);
+        return textResult(`${r.queued ? "Update check sent." : "NOT sent."} ${appStatusText(r.status)}`, r, !r.queued);
       }
       case "issue_agent_token": {
         const r = await mintAgentToken(String(args.name ?? ""), ctx.baseUrl);
