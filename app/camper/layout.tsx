@@ -1,12 +1,12 @@
 import type { Metadata } from "next";
 
 // Own icon and Home Screen name (owner 2026-11-20: each app has a unique icon).
-// No manifest: MapPal's would make a Home Screen icon open "/" (the login);
-// without one, iPhone saves this page's address as the start page.
+// Own manifest (not MapPal's, which would open "/", the login): start page /camper,
+// standalone, so iPhone allows alarm notifications for the Home Screen app.
 export const metadata: Metadata = {
   title: "Camper",
   description: "Camper status and controls",
-  manifest: null,
+  manifest: "/camper/manifest.webmanifest",
   appleWebApp: { capable: true, title: "Camper", statusBarStyle: "default" },
   icons: {
     icon: [

@@ -413,6 +413,38 @@ model CamperEvent {
   @@map("mappal_camper_event")
 }
 
+// Live view (WebRTC) signalling: the phone's offer goes to the Z1 as a "live" command,
+// the Z1's answer lands here for the phone to pick up. Rows older than an hour are dropped.
+model CamperLive {
+  id        String   @id @default(cuid())
+  answer    String?
+  error     String?
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@map("mappal_camper_live")
+}
+
+// Phones that get camper alarms as notifications (Web Push).
+model CamperPushSub {
+  endpoint  String   @id
+  p256dh    String
+  auth      String
+  by        String?
+  createdAt DateTime @default(now())
+
+  @@map("mappal_camper_push_sub")
+}
+
+// Small camper settings made by the server itself, e.g. the Web Push (VAPID) key pair.
+model CamperSetting {
+  key       String   @id
+  value     Json
+  updatedAt DateTime @updatedAt
+
+  @@map("mappal_camper_setting")
+}
+
 // The Z1 app's own log (docunest/android-apps camper/…/LogShip.kt): crashes,
 // warnings, what the controller did. Separate from the dock's log, whose read
 // token is public. Capped (lib/camper/logs.ts), oldest rows go first.

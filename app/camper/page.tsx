@@ -8,6 +8,7 @@
 //   {action:"act", device, id, params}       one-tap action (e.g. run diesel 1 h)
 // Auth: MapPal login, or the token opened once as /camper#t=<token> (kept in this browser).
 import { useCallback, useEffect, useState } from "react";
+import LivePanel from "./LivePanel";
 
 type Any = Record<string, any>; // eslint-disable-line @typescript-eslint/no-explicit-any
 type Opt = { value: string; label: string };
@@ -18,7 +19,7 @@ type Device = { id: string; name: string; kind: string; online: boolean; status:
 type Send = (label: string, body: Any) => void;
 
 const C = { bg: "#0A0C0F", card: "#13161B", line: "#232931", ink: "#EDF0F3", mute: "#98A2AD", amber: "#FFB547", orange: "#FF8A3D", blue: "#5CC8FF", teal: "#6FE3C9", red: "#FF6A5A", green: "#7FE0A4" };
-const KIND_COLOR: Record<string, string> = { rules: C.ink, thermostat: C.amber, ac: C.blue, heater: C.orange, victron: C.teal, phone: C.mute };
+const KIND_COLOR: Record<string, string> = { rules: C.ink, thermostat: C.amber, ac: C.blue, heater: C.orange, victron: C.teal, phone: C.mute, security: C.red };
 const PALETTE = ["#EDF0F3", "#5CC8FF", "#FFB547", "#FF8A3D", "#6FE3C9", "#B9AEFF", "#7FE0A4", "#FF6A5A", "#E6D27A", "#98A2AD"];
 
 const fmt = (v: unknown, unit?: string | null) => {
@@ -521,6 +522,7 @@ export default function CamperPage() {
   const live = age < 90;
   const last = data?.commands?.[0];
   const devices: Device[] = s?.devices ?? [];
+  const security = devices.find((d) => d.id === "security");
 
   return (
     <main style={{ minHeight: "100vh", background: C.bg, color: C.ink, padding: "18px 14px 40px", fontFamily: "Inter, system-ui, sans-serif", maxWidth: 620, margin: "0 auto", display: "flex", flexDirection: "column", gap: 12 }}>
@@ -541,6 +543,10 @@ export default function CamperPage() {
             </section>
           ))}
           {s.weather && <div style={{ fontSize: 14, color: C.mute }}>{s.weather.now} · {s.weather.line} · tomorrow {s.weather.tomorrow?.label}</div>}
+          {security && (
+            <LivePanel call={call} camera={String(security.controls.find((c) => c.id === "camera")?.value ?? "front")}
+              onCamera={(v) => send(`Camera: ${v}`, { action: "set", device: "security", control: "camera", value: v })} />
+          )}
           {devices.map((d) => <DeviceCard key={d.id} d={d} send={send} />)}
           {Array.isArray(s.rules) && <RulesPanel rules={s.rules} devices={devices} send={send} />}
           <History call={getJson} devices={devices} />
