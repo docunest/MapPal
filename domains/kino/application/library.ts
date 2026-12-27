@@ -155,3 +155,15 @@ export async function putMinutes(b: Record<string, unknown>) {
   const ok = rows.filter((r): r is { id: string; minutes: number } => Boolean(parseTitleId(r.id)) && r.minutes !== null);
   return { saved: await repo.setMinutes(ok) };
 }
+
+/** The phone read which languages titles have (a series: its first episode): saved for the language filter. */
+export async function putLangs(b: Record<string, unknown>) {
+  const rows = (Array.isArray(b.items) ? b.items : [b]).slice(0, 200).flatMap((x) => {
+    const o = (x ?? {}) as Record<string, unknown>;
+    const id = String(o.id ?? "");
+    if (!parseTitleId(id) || !Array.isArray(o.langs)) return [];
+    const langs = [...new Set(o.langs.filter((l): l is string => typeof l === "string").map((l) => l.trim().slice(0, 30)).filter(Boolean))].slice(0, 12);
+    return [{ id, langs }];
+  });
+  return { saved: await repo.setLangs(rows) };
+}

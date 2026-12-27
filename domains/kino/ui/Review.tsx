@@ -6,7 +6,7 @@ import { useMemo, useRef, useState } from "react";
 import { hasTag, keepTo, LISTS, listsOf, REVIEW } from "../domain/logic";
 import type { Bookmark, Title } from "../domain/types";
 import { keepLists, setKeepLists } from "./cache";
-import { Langs } from "./Langs";
+import { IndexLangs, Langs, type Learn } from "./Langs";
 import type { State } from "./client";
 import { minutesText } from "./format";
 import { allTags } from "./tags";
@@ -23,9 +23,10 @@ interface Props {
   bookmark: (t: Title, patch: Partial<Bookmark> | null) => void;
   ban: (t: Title) => void;
   drop: (t: Title) => void;
+  learn: Learn;
 }
 
-export function Review({ state, bookmark, ban, drop }: Props) {
+export function Review({ state, bookmark, ban, drop, learn }: Props) {
   const titles = useMemo(() => new Map(state.titles.map((t) => [t.id, t])), [state.titles]);
   const [skipped, setSkipped] = useState<string[]>([]);
   const waiting = useMemo(() => {
@@ -40,7 +41,6 @@ export function Review({ state, bookmark, ban, drop }: Props) {
   const [filter, setFilter] = useFilter();
   const byTag = shown ? waiting.filter((b) => hasTag(b.tags, shown)) : waiting;
   const list = byTag.filter((b) => passes(titles.get(b.titleId), filter));
-  const unknown = byTag.filter((b) => !titles.get(b.titleId)?.minutes).length;
   const mark = list[0];
   const t = mark && titles.get(mark.titleId);
   const next = list[1] && titles.get(list[1].titleId);
@@ -97,7 +97,8 @@ export function Review({ state, bookmark, ban, drop }: Props) {
           ))}
         </div>
       )}
-      <Filters f={filter} set={setFilter} unknown={unknown} />
+      <Filters f={filter} set={setFilter} titles={byTag.map((b) => titles.get(b.titleId))} />
+      <IndexLangs titles={list.map((b) => titles.get(b.titleId))} addon={state.addon} learn={learn} />
       <ViewSwitch v={view} set={setView} grid="Cards" />
       {view === "list" && list.length > 0 ? (
         <ul className="k-lines">
@@ -106,7 +107,7 @@ export function Review({ state, bookmark, ban, drop }: Props) {
             return (
               row && (
                 <Row key={m.titleId} t={row} note={m.note} tags={m.tags.filter((x) => !hasTag([REVIEW], x))}>
-                  <Langs t={row} addon={state.addon} wait={600} />
+                  <Langs t={row} addon={state.addon} learn={learn} wait={600} />
                   <Choices name={row.name} pick={(p) => choose(m, p)} small />
                 </Row>
               )
@@ -115,7 +116,7 @@ export function Review({ state, bookmark, ban, drop }: Props) {
         </ul>
       ) : mark && t ? (
         <>
-          <Card key={t.id} t={t} mark={mark} addon={state.addon} right={listLabel(swipeList(mark))} swipe={(keep) => choose(mark, keep ? { kind: "keep", list: swipeList(mark), superLike: false } : { kind: "drop" })} />
+          <Card key={t.id} t={t} mark={mark} addon={state.addon} learn={learn} right={listLabel(swipeList(mark))} swipe={(keep) => choose(mark, keep ? { kind: "keep", list: swipeList(mark), superLike: false } : { kind: "drop" })} />
           <Choices name={t.name} pick={(p) => choose(mark, p)} />
           {/* The next poster is loaded ahead, so cards follow each other without a wait. */}
           {next?.poster && <link rel="preload" as="image" href={next.poster} />}
@@ -192,7 +193,7 @@ function HoldButton({ label, name, tap, hold }: { label: string; name: string; t
   );
 }
 
-function Card({ t, mark, addon, right, swipe }: { t: Title; mark: Bookmark; addon: string | null; right: string; swipe: (keep: boolean) => void }) {
+function Card({ t, mark, addon, learn, right, swipe }: { t: Title; mark: Bookmark; addon: string | null; learn: Learn; right: string; swipe: (keep: boolean) => void }) {
   const [x, setX] = useState(0);
   const [held, setHeld] = useState(false);
   const from = useRef<{ x: number; y: number; id: number } | null>(null);
@@ -232,7 +233,7 @@ function Card({ t, mark, addon, right, swipe }: { t: Title; mark: Bookmark; addo
       <h1>{t.name}</h1>
       <p className="k-meta">{[t.kind === "series" ? "Series" : null, t.year, minutesText(t), t.rating ? `IMDb ${t.rating.toFixed(1)}` : null, t.genres].filter(Boolean).join(" · ")}</p>
       {mark.note && <p className="k-why">{mark.note}</p>}
-      <Langs t={t} addon={addon} />
+      <Langs t={t} addon={addon} learn={learn} />
       <p className="k-plot">{t.plot}</p>
       <a href={`#/t/${t.id}`} draggable={false}>
         All versions and details

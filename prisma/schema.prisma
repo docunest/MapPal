@@ -1221,6 +1221,8 @@ model KinoTitle {
   gone         Boolean  @default(false)
   imdb         String?
   minutes      Int? // the film, or one episode of a series
+  langs        String[] @default([]) // languages on filmai.in (a series: episode 1); empty until the phone has looked
+  langsAt      DateTime? @map("langs_at")
   seenAt       DateTime @default(now()) @map("seen_at")
 
   @@index([kind, added])

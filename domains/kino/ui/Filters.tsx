@@ -3,17 +3,23 @@
 import { useState } from "react";
 import { fitsLength, LENGTHS, SUPER, type LengthId } from "../domain/logic";
 import type { Kind, Title } from "../domain/types";
-import { minutesText } from "./format";
+import { langName, minutesText } from "./format";
 
-export type Filter = { kind: Kind | null; length: LengthId | null };
-export const NO_FILTER: Filter = { kind: null, length: null };
-export const passes = (t: Title | undefined, f: Filter) => Boolean(t) && (!f.kind || t!.kind === f.kind) && fitsLength(t!.minutes, f.length);
+export type Filter = { kind: Kind | null; length: LengthId | null; lang: string | null };
+export const NO_FILTER: Filter = { kind: null, length: null, lang: null };
+export const passes = (t: Title | undefined, f: Filter) => Boolean(t) && (!f.kind || t!.kind === f.kind) && fitsLength(t!.minutes, f.length) && (!f.lang || Boolean(t!.langs?.includes(f.lang)));
+const LANG_ORDER = ["lt", "ltsub", "en", "ensub", "ru", "rusub"];
 
 export function useFilter() {
   return useState<Filter>(NO_FILTER);
 }
 
-export function Filters({ f, set, unknown }: { f: Filter; set: (f: Filter) => void; unknown: number }) {
+/** titles: what the other choices (tags) leave, so the hints can say what a filter hides. */
+export function Filters({ f, set, titles }: { f: Filter; set: (f: Filter) => void; titles: (Title | undefined)[] }) {
+  const known = titles.filter((t): t is Title => Boolean(t));
+  const noLength = known.filter((t) => !t.minutes).length;
+  const noLangs = known.filter((t) => !t.langs).length;
+  const langs = [...new Set(known.flatMap((t) => t.langs ?? []))].sort((a, b) => (LANG_ORDER.indexOf(a) + 1 || 99) - (LANG_ORDER.indexOf(b) + 1 || 99));
   return (
     <>
       <div className="k-row k-tags" role="group" aria-label="Films or series">
@@ -33,7 +39,20 @@ export function Filters({ f, set, unknown }: { f: Filter; set: (f: Filter) => vo
           </button>
         ))}
       </div>
-      {f.length && unknown > 0 && <p className="k-hint">{unknown} without a known length are hidden.</p>}
+      {(langs.length > 0 || f.lang) && (
+        <div className="k-row k-tags" role="group" aria-label="Language">
+          <button aria-pressed={!f.lang} onClick={() => set({ ...f, lang: null })}>
+            Any language
+          </button>
+          {langs.map((l) => (
+            <button key={l} aria-pressed={f.lang === l} onClick={() => set({ ...f, lang: f.lang === l ? null : l })}>
+              {langName(l)}
+            </button>
+          ))}
+        </div>
+      )}
+      {f.length && noLength > 0 && <p className="k-hint">{noLength} without a known length are hidden.</p>}
+      {f.lang && noLangs > 0 && <p className="k-hint">{noLangs} not checked for languages yet are hidden.</p>}
     </>
   );
 }

@@ -27,6 +27,10 @@ Alive: `/api/kino/health` (public: counts only).
 - **Length filter** (My films, Review): films or series, and minutes (`kino_title.minutes`: the film, or one episode).
   Filled by assistants (`filmai_set_minutes`, or `minutes` on `filmai_bookmark` items) and by the phone from filmai.in's runtime
   when a film is opened (`/api/kino/minutes`).
+- **Languages** (`kino_title.langs`, `langs_at`; a series: its first episode): read on filmai.in by the phone only (tap, the
+  automatic check, or "Check languages for N titles here" above a list: one at a time, 250 ms apart, stops after repeated
+  refusals) and saved through `/api/kino/langs`, so every device and the language filter can use them. `filmai_library` shows them.
+  Indexing the whole 41,000-title index this way would take the phone hours, so it is done per list.
 - **Phone cache** (`ui/cache.ts`, localStorage, 400 answers): details 7 days, languages 12 h, searches 1 h, a title 6 h.
   Languages (cards and list rows; a series by its first episode) load on tap unless Settings turns on the automatic check;
   then only rows on screen ask.

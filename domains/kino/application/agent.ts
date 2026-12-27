@@ -8,7 +8,7 @@ import { searchTitles, toRows } from "./library";
 
 const obj = (v: unknown) => (v && typeof v === "object" ? (v as Record<string, unknown>) : {});
 
-const len = (t: Title) => (t.minutes ? `${t.minutes} min${t.kind === "series" ? "/episode" : ""}` : "length ?");
+const len = (t: Title) => `${t.minutes ? `${t.minutes} min${t.kind === "series" ? "/episode" : ""}` : "length ?"}${t.langs ? ` | langs: ${t.langs.join(" ") || "none"}` : ""}`;
 const line = (t: Title, plot: number) => `${t.id} | ${t.name}${t.originalName && t.originalName !== t.name ? ` / ${t.originalName}` : ""} (${t.year ?? "?"}) | ${t.kind} | ${len(t)} | ${t.rating ?? "-"} | ${t.genres}${plot ? ` | ${t.plot.replace(/\s+/g, " ").slice(0, plot)}` : ""}`;
 
 export async function agentSearch(a: Record<string, unknown>) {

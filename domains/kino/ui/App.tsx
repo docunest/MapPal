@@ -11,6 +11,7 @@ import { Review } from "./Review";
 import { Settings } from "./Settings";
 import { allTags, listsFirst } from "./tags";
 import { Filters, passes, Row, useFilter, useView, ViewSwitch } from "./Filters";
+import { IndexLangs, type Learn } from "./Langs";
 import { TitleView } from "./TitleView";
 
 const onHash = (f: () => void) => {
@@ -107,6 +108,17 @@ export function App() {
     });
   }, []);
 
+  // Languages read on filmai.in: into the phone's copy now, to the server (for every device and the filter) in one call.
+  const learn = useCallback<Learn>(
+    (rows) => {
+      if (!rows.length) return;
+      const by = new Map(rows.map((r) => [r.id, r.langs]));
+      change((s) => ({ ...s, titles: s.titles.map((t) => (by.has(t.id) ? { ...t, langs: by.get(t.id) } : t)) }));
+      void call("langs", { items: rows }).catch(() => {});
+    },
+    [change],
+  );
+
   const keep = useCallback((t: Title) => change((s) => ({ ...s, titles: [t, ...s.titles.filter((x) => x.id !== t.id)] })), [change]);
 
   const marks = useRef<Bookmark[]>([]);
@@ -179,11 +191,11 @@ export function App() {
     <>
       {error && <p className="k-offline" role="status">{error} Showing what this phone saved.</p>}
       <div hidden={Boolean(titleId)}>
-        {tab === "home" && <Home state={state} reload={load} />}
+        {tab === "home" && <Home state={state} reload={load} learn={learn} />}
         <div hidden={tab !== "search"}>
           <Search state={state} active={tab === "search" && !titleId} />
         </div>
-        {tab === "review" && <Review state={state} bookmark={bookmark} ban={ban} drop={drop} />}
+        {tab === "review" && <Review state={state} bookmark={bookmark} ban={ban} drop={drop} learn={learn} />}
         {tab === "settings" && <Settings state={state} unban={(t) => bookmark(t, null)} reload={load} setPrefs={(prefs) => change((s) => ({ ...s, prefs }))} />}
       </div>
       {titleId && <TitleView key={`title-${titleId}`} id={titleId} state={state} bookmark={bookmark} ban={ban} watched={watched} play={setPlay} />}
@@ -213,7 +225,7 @@ export function Poster({ t, children, sub }: { t: Title; children?: React.ReactN
   );
 }
 
-function Home({ state, reload }: { state: State; reload: () => Promise<void> }) {
+function Home({ state, reload, learn }: { state: State; reload: () => Promise<void>; learn: Learn }) {
   const titles = useMemo(() => new Map(state.titles.map((t) => [t.id, t])), [state.titles]);
   const going = useMemo(() => {
     const seen = new Set<string>();
@@ -234,7 +246,6 @@ function Home({ state, reload }: { state: State; reload: () => Promise<void> }) 
   const byTag = shown ? mine.filter((b) => hasTag(b.tags, shown)) : mine;
   // Super likes first.
   const marks = byTag.filter((b) => passes(titles.get(b.titleId), filter)).sort((a, b) => Number(hasTag(b.tags, SUPER)) - Number(hasTag(a.tags, SUPER)));
-  const unknown = byTag.filter((b) => !titles.get(b.titleId)?.minutes).length;
   const doneFilms = state.watch.filter((w) => w.done && w.season === null);
   const seen = new Set(doneFilms.map((w) => w.titleId));
 
@@ -279,7 +290,8 @@ function Home({ state, reload }: { state: State; reload: () => Promise<void> }) 
               ))}
             </div>
           )}
-          <Filters f={filter} set={setFilter} unknown={unknown} />
+          <Filters f={filter} set={setFilter} titles={byTag.map((b) => titles.get(b.titleId))} />
+          <IndexLangs titles={marks.map((b) => titles.get(b.titleId))} addon={state.addon} learn={learn} />
           <ViewSwitch v={view} set={setView} />
           {view === "list" ? (
             <ul className="k-lines">

@@ -29,6 +29,7 @@ export interface Title {
   poster: string;
   added: number | null;
   minutes?: number | null; // the film, or one episode of a series
+  langs?: string[] | null; // languages on filmai.in (a series: episode 1); null = not looked yet
 }
 
 export interface Detail {

@@ -16,6 +16,7 @@ export const toTitle = (r: TitleRow): Title => ({
   poster: r.poster,
   added: r.added,
   minutes: r.minutes,
+  langs: r.langsAt ? r.langs : null,
 });
 
 export type IndexRow = Title & { imdb: string | null };
@@ -91,6 +92,16 @@ export async function setMinutes(rows: { id: string; minutes: number }[]): Promi
   return prisma.$executeRaw`
     UPDATE "kino_title" AS k SET minutes = r.minutes
     FROM jsonb_to_recordset(${json}::jsonb) AS r(id text, minutes int)
+    WHERE k.id = r.id`;
+}
+
+/** Languages the phone read on filmai.in. */
+export async function setLangs(rows: { id: string; langs: string[] }[]): Promise<number> {
+  if (!rows.length) return 0;
+  const json = JSON.stringify(rows);
+  return prisma.$executeRaw`
+    UPDATE "kino_title" AS k SET langs = ARRAY(SELECT jsonb_array_elements_text(r.langs)), langs_at = (now() AT TIME ZONE 'utc')
+    FROM jsonb_to_recordset(${json}::jsonb) AS r(id text, langs jsonb)
     WHERE k.id = r.id`;
 }
 

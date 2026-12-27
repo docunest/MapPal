@@ -140,3 +140,5 @@
 .kino .k-line-act .k-keep { background: var(--accent); border-color: var(--accent); color: #191204; }
 .k-star { position: absolute; top: 4px; right: 4px; padding: 2px 6px; border-radius: 10px; background: #101114d9; color: var(--accent); font-style: normal; }
 .k-star-inline { color: var(--accent); }
+.k-index { margin: 4px 0 8px; font-size: 14px; }
+.k-index button { padding: 6px 12px; border-radius: 8px; border: 1px solid #9fd8a4; background: none; color: #9fd8a4; font: inherit; }

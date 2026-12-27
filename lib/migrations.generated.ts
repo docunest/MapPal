@@ -171,5 +171,9 @@ export const MIGRATIONS: ReadonlyArray<{ name: string; sql: string }> = [
   {
     "name": "20261227180000_kino_minutes",
     "sql": "-- Length in minutes: the whole film, or one episode of a series. Filled by the phone (filmai.in's runtime) or by an assistant.\nALTER TABLE \"kino_title\" ADD COLUMN \"minutes\" INTEGER;\n"
+  },
+  {
+    "name": "20261228090000_kino_langs",
+    "sql": "-- Languages a title has on filmai.in (a series: its first episode), as read by the phone; and when.\nALTER TABLE \"kino_title\" ADD COLUMN \"langs\" TEXT[] NOT NULL DEFAULT ARRAY[]::TEXT[];\nALTER TABLE \"kino_title\" ADD COLUMN \"langs_at\" TIMESTAMP(3);\n"
   }
 ];
