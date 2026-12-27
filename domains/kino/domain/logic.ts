@@ -38,6 +38,17 @@ export const hasTag = (tags: string[], tag: string) => tags.some((t) => t.toLowe
 export const REVIEW = "to review";
 export const withoutReview = (tags: string[]) => tags.filter((t) => !hasTag([REVIEW], t));
 
+/** The owner's main lists: who the film is for. They are plain tags, shown first everywhere. */
+export const LISTS = [
+  { tag: "kid alone", label: "Kid alone" },
+  { tag: "family", label: "Family" },
+  { tag: "Me", label: "Me" },
+] as const;
+export const listsOf = (tags: string[]) => LISTS.filter((l) => hasTag(tags, l.tag)).map((l) => l.tag as string);
+
+/** Keeping a suggestion: off the review pile, onto the chosen lists (other tags stay). */
+export const keepTo = (tags: string[], lists: string[]) => cleanTags([...withoutReview(tags), ...lists]);
+
 const QUALITY = ["sd", "hd", "fhd", "4k"];
 const rank = (q: string | null | undefined) => QUALITY.indexOf(String(q ?? "").toLowerCase());
 

@@ -43,6 +43,9 @@ No places pull, usage percentage or cost log is needed for any of this.
   a ban, in Kino.
 - **Dropped titles** ("Not for us" in Review) are listed by `filmai_library` too. Don't suggest them again; the tool won't
   re-add them tagged `to review`. Bookmark one only if the user names it.
+- **Lists** are three tags shown first everywhere: `kid alone` (the kid watches by themselves), `family` (watch together),
+  `Me` (the owner's adult list). Give a suggestion the list it is meant for (with `to review`): Kino then keeps it there
+  when swiped right; the owner can change it on the card.
 - `note`: one short line on why it fits; the app shows it under the poster.
 
 ## New titles (refreshing the index)

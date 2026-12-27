@@ -74,6 +74,24 @@ export function cached<T>(key: string, ttl: number, load: () => Promise<T>): Pro
 export const HOUR = 3_600_000;
 export const DAY = 24 * HOUR;
 
+/** Device setting: the lists a kept suggestion goes to when it came with none. */
+const KEEP = "kino.keepLists";
+export const keepLists = (): string[] => {
+  try {
+    const v = JSON.parse(localStorage.getItem(KEEP) ?? "[]");
+    return Array.isArray(v) ? v.filter((x): x is string => typeof x === "string") : [];
+  } catch {
+    return [];
+  }
+};
+export const setKeepLists = (lists: string[]) => {
+  try {
+    localStorage.setItem(KEEP, JSON.stringify(lists));
+  } catch {
+    /* private mode */
+  }
+};
+
 /** Device setting: check a review card's languages on filmai.in by itself, or only when tapped. */
 const AUTO = "kino.autoLangs";
 export const autoLangs = () => {

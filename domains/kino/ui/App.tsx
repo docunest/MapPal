@@ -9,7 +9,7 @@ import { clock, episodeCode } from "./format";
 import { Player, type PlayRequest } from "./Player";
 import { Review } from "./Review";
 import { Settings } from "./Settings";
-import { allTags } from "./tags";
+import { allTags, listsFirst } from "./tags";
 import { TitleView } from "./TitleView";
 
 const onHash = (f: () => void) => {
@@ -226,7 +226,7 @@ function Home({ state, reload }: { state: State; reload: () => Promise<void> }) 
   // Suggestions stay out of the list until they are reviewed.
   const mine = useMemo(() => state.bookmarks.filter((b) => !hasTag(b.tags, REVIEW)), [state.bookmarks]);
   const waiting = state.bookmarks.length - mine.length;
-  const tags = useMemo(() => allTags(mine), [mine]);
+  const tags = useMemo(() => listsFirst(allTags(mine)), [mine]);
   const shown = tag && tags.some(([t]) => t === tag) ? tag : null;
   const marks = shown ? mine.filter((b) => hasTag(b.tags, shown)) : mine;
   const doneFilms = state.watch.filter((w) => w.done && w.season === null);

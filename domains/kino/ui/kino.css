@@ -114,3 +114,7 @@
 .k-undo span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .k-undo button { flex: none; background: none; border: 0; min-height: 44px; color: var(--accent); }
 .k-check { display: flex; gap: 10px; align-items: center; }
+.k-lists { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; padding-top: 10px; }
+.k-lists span { opacity: 0.7; }
+.k-lists button { min-height: 40px; padding: 0 14px; border-radius: 20px; border: 1px solid var(--line); background: var(--card); font-weight: 600; }
+.k-lists button[aria-pressed="true"] { background: var(--accent); border-color: var(--accent); color: #191204; }

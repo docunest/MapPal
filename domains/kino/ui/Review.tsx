@@ -2,10 +2,10 @@
 // Suggestions one by one: swipe right to keep, left for "not for us" (dropped: assistants don't suggest it again),
 // or ban forever / mark as watched. The last ones can be undone.
 import { useEffect, useMemo, useRef, useState } from "react";
-import { hasTag, REVIEW, withoutReview } from "../domain/logic";
+import { hasTag, keepTo, LISTS, listsOf, REVIEW } from "../domain/logic";
 import type { Bookmark, Title, Watch } from "../domain/types";
 import { langsKey, LANGS_TTL, loadLangs } from "./addon";
-import { autoLangs, peek } from "./cache";
+import { autoLangs, keepLists, peek, setKeepLists } from "./cache";
 import type { State } from "./client";
 import { langName } from "./format";
 import { allTags } from "./tags";
@@ -36,6 +36,11 @@ export function Review({ state, bookmark, ban, drop, watched }: Props) {
   const t = mark && titles.get(mark.titleId);
   const next = list[1] && titles.get(list[1].titleId);
   const last = past.at(-1);
+  // Which lists a kept card goes to: the ones the suggestion came with, else the last choice (remembered on the phone).
+  const [usual, setUsual] = useState<string[]>(keepLists);
+  const [picked, setPicked] = useState<{ id: string; lists: string[] } | null>(null);
+  const lists = picked && picked.id === mark?.titleId ? picked.lists : mark && listsOf(mark.tags).length ? listsOf(mark.tags) : usual;
+  const toggle = (tag: string) => mark && setPicked({ id: mark.titleId, lists: lists.includes(tag) ? lists.filter((x) => x !== tag) : [...lists, tag] });
 
   const choose = (choice: Choice) => {
     if (!mark || !t) return;
@@ -43,7 +48,11 @@ export function Review({ state, bookmark, ban, drop, watched }: Props) {
     if (choice === "ban") return ban(t);
     if (choice === "drop") return drop(t);
     if (choice === "seen" && t.kind === "movie") watched(t, seenRow(t, true));
-    bookmark(t, { tags: withoutReview(mark.tags) });
+    if (choice === "keep") {
+      setUsual(lists);
+      setKeepLists(lists);
+    }
+    bookmark(t, { tags: keepTo(mark.tags, choice === "keep" ? lists : []) });
   };
   const undo = () => {
     if (!last) return;
@@ -84,6 +93,14 @@ export function Review({ state, bookmark, ban, drop, watched }: Props) {
       {mark && t ? (
         <>
           <Card key={t.id} t={t} mark={mark} addon={state.addon} choose={choose} />
+          <div className="k-lists" role="group" aria-label="Keep to these lists">
+            <span>Keep to</span>
+            {LISTS.map((l) => (
+              <button key={l.tag} aria-pressed={lists.includes(l.tag)} onClick={() => toggle(l.tag)}>
+                {l.label}
+              </button>
+            ))}
+          </div>
           <div className="k-choices">
             <button onClick={() => choose("drop")} title="Not suggested again, but you can still find and save it">
               Not for us
@@ -92,7 +109,9 @@ export function Review({ state, bookmark, ban, drop, watched }: Props) {
               Ban forever
             </button>
             {t.kind === "movie" && <button onClick={() => choose("seen")}>Watched</button>}
-            <button className="k-keep" onClick={() => choose("keep")}>Keep</button>
+            <button className="k-keep" onClick={() => choose("keep")}>
+              {lists.length ? `Keep · ${lists.map((x) => LISTS.find((l) => l.tag === x)?.label ?? x).join(", ")}` : "Keep"}
+            </button>
           </div>
           {/* The next poster is loaded ahead, so cards follow each other without a wait. */}
           {next?.poster && <link rel="preload" as="image" href={next.poster} />}

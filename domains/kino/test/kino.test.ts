@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { cleanTags, hasTag, withoutReview, isDone, matchName, nextEpisode, parseTitleId, parseWatchKey, pickVersion, searchKey, sortEpisodes, upNext, watchKey } from "../domain/logic";
+import { cleanTags, hasTag, keepTo, listsOf, withoutReview, isDone, matchName, nextEpisode, parseTitleId, parseWatchKey, pickVersion, searchKey, sortEpisodes, upNext, watchKey } from "../domain/logic";
 import { isWrongKey, parseAddon, toEpisodes, toStreams, toTitle } from "../domain/addon";
 import { DEFAULT_PREFS, type Stream, type Watch } from "../domain/types";
 
@@ -89,4 +89,11 @@ test("tags: no doubles whatever the case, # and commas are fine", () => {
 
 test("keeping a suggestion takes only the review tag off", () => {
   assert.deepEqual(withoutReview(["To Review", "kid 4-7", "western"]), ["kid 4-7", "western"]);
+});
+
+test("lists: keeping a suggestion moves it off the review pile onto the chosen lists", () => {
+  assert.deepEqual(keepTo(["to review", "family movie"], ["kid alone", "family"]), ["family movie", "kid alone", "family"]);
+  assert.deepEqual(keepTo(["To Review", "me"], ["Me"]), ["me"]);
+  assert.deepEqual(listsOf(["to review", "FAMILY", "dogs", "me"]), ["family", "Me"]);
+  assert.deepEqual(keepTo(["to review"], []), []);
 });

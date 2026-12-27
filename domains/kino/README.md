@@ -22,6 +22,10 @@ Alive: `/api/kino/health` (public: counts only).
   (keep, "not for us", ban forever, watched, undo). **Banned** = `kino_bookmark.banned` (always also `removed`); assistants can't bookmark those.
   **Dropped** ("not for us") = `kino_bookmark.dropped` (always also `removed`): `filmai_library` lists them, search and find mark them,
   and `filmai_bookmark` won't add them again tagged `to review`. A plain bookmark the owner asks for still works.
+- **Lists:** `kid alone`, `family`, `Me` (`domain/logic.ts` `LISTS`) are tags shown first in My films and on a title. A review
+  card keeps to the lists the suggestion came with, else to the ones last chosen on that phone; "Keep to" changes them.
+- **Phone cache** (`ui/cache.ts`, localStorage, 400 answers): details 7 days, languages 12 h, searches 1 h, a title 6 h.
+  Languages on review cards load on tap unless Settings turns on the automatic check.
 - **Sync:** `updatedAt`, last write wins. The phone keeps a copy and queues changes while offline (`ui/client.ts`).
 - **Same settings:** `domain/logic.ts` `pickVersion`: last language, then voice, then quality, else the preferences.
 - Opening a file counts toward the account's daily limit, so nothing opens before Play is pressed. Listing is free.

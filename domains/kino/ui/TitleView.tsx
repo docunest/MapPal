@@ -7,7 +7,7 @@ import { cached, HOUR } from "./cache";
 import { call, type State } from "./client";
 import { clock, costName, episodeCode, langName, qualityName, sizeName, versionName, voiceName } from "./format";
 import type { PlayRequest } from "./Player";
-import { allTags } from "./tags";
+import { allTags, listsFirst } from "./tags";
 
 interface Props {
   id: string;
@@ -100,7 +100,7 @@ export function TitleView({ id, state, bookmark, ban, watched, play }: Props) {
           </div>
         </header>
       )}
-      {t && mark && <Tags key={`tags-${id}`} mark={mark} known={allTags(state.bookmarks).map(([x]) => x)} save={(tags) => bookmark(t, { tags })} />}
+      {t && mark && <Tags key={`tags-${id}`} mark={mark} known={listsFirst(allTags(state.bookmarks)).map(([x]) => x)} save={(tags) => bookmark(t, { tags })} />}
       {mark?.note && <p className="k-note">{mark.note}</p>}
       {error && (
         <p className="k-error" role="alert">
