@@ -97,10 +97,13 @@ export async function agentBookmark(a: Record<string, unknown>, by: string) {
     writes.push({ titleId, tags, note, addedBy: by, removed: mode === "delete", at });
   }
   await repo.putBookmarks(writes);
+  // Lengths can ride along with any mode (same as filmai_set_minutes).
+  const lengths = items.map((x) => ({ id: String(x.id), minutes: okMinutes(Number(x.minutes)) })).filter((r): r is { id: string; minutes: number } => known.has(r.id) && r.minutes !== null);
+  const timed = lengths.length ? await repo.setMinutes(lengths) : 0;
   const n = writes.length;
   const bad = items.map((x) => String(x.id)).filter((id) => !known.has(id));
   const did = { add: "Bookmarked", set_tags: "Retagged", remove_tags: "Untagged", delete: "Removed" }[mode];
-  return `${did} ${n}${shared.length && mode !== "delete" ? ` (${shared.join(", ")})` : ""}.${mode !== "add" && n < items.length - bad.length - skipped.length ? ` ${items.length - bad.length - skipped.length - n} were not bookmarked.` : ""}${skipped.length ? ` Banned by the owner, left alone: ${skipped.join(", ")}.` : ""}${declined.length ? ` Dropped by the owner in Review earlier, not suggested again: ${declined.join(", ")}.` : ""}${bad.length ? ` Not in the index: ${bad.join(", ")}` : ""}${wished ? ` ${wished} left by name: Kino looks them up on filmai.in the next time the owner opens it; filmai_library then shows which were not found.` : ""}`;
+  return `${did} ${n}${timed ? `, ${timed} lengths saved` : ""}${shared.length && mode !== "delete" ? ` (${shared.join(", ")})` : ""}.${mode !== "add" && n < items.length - bad.length - skipped.length ? ` ${items.length - bad.length - skipped.length - n} were not bookmarked.` : ""}${skipped.length ? ` Banned by the owner, left alone: ${skipped.join(", ")}.` : ""}${declined.length ? ` Dropped by the owner in Review earlier, not suggested again: ${declined.join(", ")}.` : ""}${bad.length ? ` Not in the index: ${bad.join(", ")}` : ""}${wished ? ` ${wished} left by name: Kino looks them up on filmai.in the next time the owner opens it; filmai_library then shows which were not found.` : ""}`;
 }
 
 /** Lengths from the assistant's own knowledge (film, or one typical episode). filmai.in's runtime replaces them when the phone opens a title. */
