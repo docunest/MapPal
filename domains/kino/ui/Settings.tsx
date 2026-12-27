@@ -3,6 +3,7 @@ import { useState } from "react";
 import { parseAddon } from "../domain/addon";
 import type { Prefs, Title } from "../domain/types";
 import { checkAddon, pullNew } from "./addon";
+import { autoLangs, setAutoLangs } from "./cache";
 import { call, type State } from "./client";
 import { langName, qualityName } from "./format";
 
@@ -12,6 +13,7 @@ export function Settings({ state, reload, setPrefs, unban }: { state: State; unb
   const [msg, setMsg] = useState<{ ok: boolean; text: string } | null>(null);
   const [busy, setBusy] = useState(false);
   const { prefs, stats } = state;
+  const [auto, setAuto] = useState(autoLangs);
 
   const run = async (f: () => Promise<string>) => {
     setBusy(true);
@@ -90,6 +92,14 @@ export function Settings({ state, reload, setPrefs, unban }: { state: State; unb
             ))}
           </select>
         </label>
+      </section>
+      <section>
+        <h2>Review cards</h2>
+        <label className="k-check">
+          <input type="checkbox" checked={auto} onChange={(e) => (setAutoLangs(e.target.checked), setAuto(e.target.checked))} />
+          Show languages by themselves
+        </label>
+        <p className="k-hint">Each film is one extra call to filmai.in, then remembered on this phone for 12 hours. Off: tap “Show languages” on a card.</p>
       </section>
       {state.banned.length > 0 && (
         <section>

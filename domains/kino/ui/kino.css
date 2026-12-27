@@ -105,9 +105,12 @@
 .k-why { margin: 6px 0; }
 .k-langs { margin: 4px 0; font-size: 15px; color: #9fd8a4; }
 .k-langs.k-nolt { color: var(--accent); }
+.k-langs button { padding: 6px 12px; border-radius: 8px; border: 1px solid #9fd8a4; background: none; color: #9fd8a4; font: inherit; }
+.k-noposter { padding: 16px; text-align: center; font-size: 20px; opacity: 0.7; }
 .k-choices { position: sticky; bottom: calc(54px + env(safe-area-inset-bottom)); display: flex; gap: 8px; padding: 10px 0; background: var(--bg); }
 .k-choices button { flex: 1; min-height: 52px; padding: 0 4px; border-radius: 12px; border: 1px solid var(--line); background: var(--card); font-weight: 600; }
 .kino .k-choices .k-keep { background: var(--accent); border-color: var(--accent); color: #191204; }
 .k-undo { min-width: 0; display: flex; justify-content: flex-end; align-items: center; gap: 12px; min-height: 44px; margin: 0; color: var(--dim); font-size: 14px; }
 .k-undo span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .k-undo button { flex: none; background: none; border: 0; min-height: 44px; color: var(--accent); }
+.k-check { display: flex; gap: 10px; align-items: center; }

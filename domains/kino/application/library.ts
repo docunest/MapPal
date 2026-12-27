@@ -100,7 +100,8 @@ export async function putBookmark(b: Record<string, unknown>, by = "me") {
   const titleId = String(b.titleId ?? "");
   if (!parseTitleId(titleId)) throw new BadRequest("Unknown title.");
   const banned = b.banned === true;
-  await repo.putBookmark({ titleId, tags: b.tags === undefined ? undefined : cleanTags(b.tags), note: text(b.note, 500), addedBy: by, removed: banned || b.removed === true, banned, at: when(b.at) });
+  const dropped = !banned && b.dropped === true; // swiped away in Review
+  await repo.putBookmark({ titleId, tags: b.tags === undefined ? undefined : cleanTags(b.tags), note: text(b.note, 500), addedBy: by, removed: banned || dropped || b.removed === true, banned, dropped, at: when(b.at) });
   return { ok: true };
 }
 

@@ -3,6 +3,7 @@ import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore
 import { hasTag, REVIEW } from "../domain/logic";
 import type { Bookmark, Title, Watch } from "../domain/types";
 import { pullNew, searchAddon, settleWishes } from "./addon";
+import { cached, HOUR } from "./cache";
 import { cachedState, cacheState, call, flush, HttpError, pending, send, takeToken, updateIfStale, type State } from "./client";
 import { clock, episodeCode } from "./format";
 import { Player, type PlayRequest } from "./Player";
@@ -135,6 +136,16 @@ export function App() {
     [change, keep],
   );
 
+  // Swiped away in Review: gone from the list, and assistants don't suggest it again (unlike ban, it can still be bookmarked by hand).
+  const drop = useCallback(
+    (t: Title) => {
+      keep(t);
+      change((s) => ({ ...s, bookmarks: s.bookmarks.filter((b) => b.titleId !== t.id) }));
+      send({ path: "bookmarks", key: t.id, body: { titleId: t.id, at: Date.now(), removed: true, dropped: true } });
+    },
+    [change, keep],
+  );
+
   const watched = useCallback(
     (t: Title, w: Omit<Watch, "updatedAt" | "titleId">, removed = false) => {
       const row: Watch = { ...w, titleId: t.id, updatedAt: Date.now() };
@@ -171,7 +182,7 @@ export function App() {
         <div hidden={tab !== "search"}>
           <Search state={state} active={tab === "search" && !titleId} />
         </div>
-        {tab === "review" && <Review state={state} bookmark={bookmark} ban={ban} watched={watched} />}
+        {tab === "review" && <Review state={state} bookmark={bookmark} ban={ban} drop={drop} watched={watched} />}
         {tab === "settings" && <Settings state={state} unban={(t) => bookmark(t, null)} reload={load} setPrefs={(prefs) => change((s) => ({ ...s, prefs }))} />}
       </div>
       {titleId && <TitleView key={`title-${titleId}`} id={titleId} state={state} bookmark={bookmark} ban={ban} watched={watched} play={setPlay} />}
@@ -318,7 +329,9 @@ function Search({ state, active }: { state: State; active: boolean }) {
       const mine = ++run.current;
       setBusy(true);
       try {
-        const r = await call<{ total: number; titles: Title[]; extra?: Title[] }>(`titles?${new URLSearchParams({ q, kind, sort, offset: String(offset), limit: "60" })}`);
+        // The index changes about once a day: the same search within an hour (and since the last refresh) comes from the phone.
+        const path = `titles?${new URLSearchParams({ q, kind, sort, offset: String(offset), limit: "60" })}`;
+        const r = await cached(`t:${state.stats.refreshedAt ?? 0}:${path}`, HOUR, () => call<{ total: number; titles: Title[]; extra?: Title[] }>(path));
         if (mine !== run.current) return;
         const have = new Set(r.titles.map((t) => t.id));
         if (!offset && q.trim().length > 2 && addon)
@@ -334,7 +347,7 @@ function Search({ state, active }: { state: State; active: boolean }) {
         if (mine === run.current) setBusy(false);
       }
     },
-    [q, kind, sort, addon],
+    [q, kind, sort, addon, state.stats.refreshedAt],
   );
 
   useEffect(() => {

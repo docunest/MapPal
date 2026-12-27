@@ -1233,6 +1233,7 @@ model KinoBookmark {
   addedBy   String   @default("me") @map("added_by")
   removed   Boolean  @default(false)
   banned    Boolean  @default(false) // never suggest again; always removed too
+  dropped   Boolean  @default(false) // swiped away in Review: assistants don't suggest it again; always removed too
   createdAt DateTime @default(now()) @map("created_at")
   updatedAt DateTime @map("updated_at")
 

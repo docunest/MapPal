@@ -3,6 +3,7 @@
 import { isWrongKey, toEpisodes, toStreams, toTitle, type NewTitle } from "../domain/addon";
 import { matchName, parseTitleId, sortEpisodes } from "../domain/logic";
 import type { Detail, Kind, Stream, Title, Wish } from "../domain/types";
+import { cached, DAY, HOUR } from "./cache";
 import { call } from "./client";
 
 const obj = (v: unknown) => (v && typeof v === "object" ? (v as Record<string, unknown>) : {});
@@ -28,7 +29,10 @@ export async function checkAddon(addon: string) {
   if (!rows("movie", await read(addon, "catalog/movie/movie-latest")).length) throw new Error("This address opened, but it lists no films.");
 }
 
-export async function loadDetail(addon: string, t: Title): Promise<Detail> {
+/** Details change rarely: kept on the phone for a week. */
+export const loadDetail = (addon: string, t: Title): Promise<Detail> => cached(`d:${t.id}`, 7 * DAY, () => fetchDetail(addon, t));
+
+async function fetchDetail(addon: string, t: Title): Promise<Detail> {
   const id = `id-${parseTitleId(t.id)?.ext}`;
   const meta = obj((await read(addon, `meta/${t.kind}/${id}`)).meta);
   const cast = Array.isArray(meta.cast) ? meta.cast.filter((x): x is string => typeof x === "string") : [];
@@ -48,8 +52,15 @@ export async function loadStreams(addon: string, titleId: string, s?: number | n
   return toStreams(await read(addon, s == null || e == null ? `stream/movie/${id}` : `stream/series/${id}-${s}-${e}`));
 }
 
-/** filmai.in's own search: also knows original titles. */
-export async function searchAddon(addon: string, q: string, kind?: string): Promise<Title[]> {
+/** A film's languages, for the review cards. One call per film, then kept on the phone for 12 hours. */
+export const langsKey = (titleId: string) => `l:${titleId}`;
+export const LANGS_TTL = 12 * HOUR;
+export const loadLangs = (addon: string, titleId: string) => cached(langsKey(titleId), LANGS_TTL, async () => [...new Set((await loadStreams(addon, titleId)).map((s) => s.lang))]);
+
+/** filmai.in's own search: also knows original titles. The same words within an hour come from the phone. */
+export const searchAddon = (addon: string, q: string, kind?: string): Promise<Title[]> => cached(`a:${kind ?? ""}:${q.toLowerCase()}`, HOUR, () => fetchSearch(addon, q, kind));
+
+async function fetchSearch(addon: string, q: string, kind?: string): Promise<Title[]> {
   const one = async (k: Kind) => (kind && kind !== k ? [] : rows(k, await read(addon, `catalog/${k}/${k}-search/search=${encodeURIComponent(q)}`)));
   const [films, series] = await Promise.all([one("movie"), one("series")]);
   const all = [...films, ...series];

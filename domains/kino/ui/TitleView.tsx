@@ -3,6 +3,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { cleanTags, hasTag, pickVersion, REVIEW, upNext, watchKey, withoutReview } from "../domain/logic";
 import type { Bookmark, Detail, Episode, Stream, Title, Watch } from "../domain/types";
 import { loadDetail, loadStreams } from "./addon";
+import { cached, HOUR } from "./cache";
 import { call, type State } from "./client";
 import { clock, costName, episodeCode, langName, qualityName, sizeName, versionName, voiceName } from "./format";
 import type { PlayRequest } from "./Player";
@@ -35,7 +36,7 @@ export function TitleView({ id, state, bookmark, ban, watched, play }: Props) {
     let on = true;
     window.scrollTo(0, 0);
     // Always, also when the synced list has it: a sync drops titles that are neither bookmarked nor watched.
-    call<{ title: Title }>(`title/${id}`).then(
+    cached(`ti:${id}:${tries}`, 6 * HOUR, () => call<{ title: Title }>(`title/${id}`)).then(
       (r) => on && setFound(r.title),
       (e: Error) => on && !hasCopy.current && setError(e.message),
     );

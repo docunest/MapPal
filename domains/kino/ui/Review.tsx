@@ -1,27 +1,30 @@
 "use client";
-// Suggestions one by one: swipe right to keep, left to drop, or ban / mark as watched. The last ones can be undone.
+// Suggestions one by one: swipe right to keep, left for "not for us" (dropped: assistants don't suggest it again),
+// or ban forever / mark as watched. The last ones can be undone.
 import { useEffect, useMemo, useRef, useState } from "react";
 import { hasTag, REVIEW, withoutReview } from "../domain/logic";
-import type { Bookmark, Stream, Title, Watch } from "../domain/types";
-import { loadStreams } from "./addon";
+import type { Bookmark, Title, Watch } from "../domain/types";
+import { langsKey, LANGS_TTL, loadLangs } from "./addon";
+import { autoLangs, peek } from "./cache";
 import type { State } from "./client";
 import { langName } from "./format";
 import { allTags } from "./tags";
 
 type Choice = "keep" | "drop" | "ban" | "seen";
-const LABEL: Record<Choice, string> = { keep: "Kept", drop: "Dropped", ban: "Banned", seen: "Watched" };
+const LABEL: Record<Choice, string> = { keep: "Kept", drop: "Not for us", ban: "Banned forever", seen: "Watched" };
 const FAR = 90; // px a card must travel to count
 
 interface Props {
   state: State;
   bookmark: (t: Title, patch: Partial<Bookmark> | null) => void;
   ban: (t: Title) => void;
+  drop: (t: Title) => void;
   watched: (t: Title, w: Omit<Watch, "updatedAt" | "titleId">, removed?: boolean) => void;
 }
 
 const seenRow = (t: Title, done: boolean): Omit<Watch, "updatedAt" | "titleId"> => ({ key: t.id, season: null, episode: null, pos: 0, dur: 0, done, lang: null, voice: null, quality: null });
 
-export function Review({ state, bookmark, ban, watched }: Props) {
+export function Review({ state, bookmark, ban, drop, watched }: Props) {
   const titles = useMemo(() => new Map(state.titles.map((t) => [t.id, t])), [state.titles]);
   const waiting = useMemo(() => state.bookmarks.filter((b) => hasTag(b.tags, REVIEW) && titles.has(b.titleId)), [state.bookmarks, titles]);
   const [tag, setTag] = useState<string | null>(null);
@@ -38,7 +41,7 @@ export function Review({ state, bookmark, ban, watched }: Props) {
     if (!mark || !t) return;
     setPast([...past, { t, mark, choice, before: state.watch.find((w) => w.key === t.id) ?? null }].slice(-50));
     if (choice === "ban") return ban(t);
-    if (choice === "drop") return bookmark(t, null);
+    if (choice === "drop") return drop(t);
     if (choice === "seen" && t.kind === "movie") watched(t, seenRow(t, true));
     bookmark(t, { tags: withoutReview(mark.tags) });
   };
@@ -82,8 +85,12 @@ export function Review({ state, bookmark, ban, watched }: Props) {
         <>
           <Card key={t.id} t={t} mark={mark} addon={state.addon} choose={choose} />
           <div className="k-choices">
-            <button onClick={() => choose("drop")}>Drop</button>
-            <button onClick={() => choose("ban")}>Ban</button>
+            <button onClick={() => choose("drop")} title="Not suggested again, but you can still find and save it">
+              Not for us
+            </button>
+            <button onClick={() => choose("ban")} title="Never suggested and never saved again (undo in Settings)">
+              Ban forever
+            </button>
             {t.kind === "movie" && <button onClick={() => choose("seen")}>Watched</button>}
             <button className="k-keep" onClick={() => choose("keep")}>Keep</button>
           </div>
@@ -101,25 +108,26 @@ function Card({ t, mark, addon, choose }: { t: Title; mark: Bookmark; addon: str
   const [x, setX] = useState(0);
   const [held, setHeld] = useState(false);
   const from = useRef<{ x: number; y: number; id: number } | null>(null);
-  const [streams, setStreams] = useState<Stream[] | null>(null);
-
-  // Which languages there are matters most for a child. Listing is free; a short wait skips cards that are swiped past.
+  // Languages matter most for a child. Each check is one call to filmai.in, so it runs by itself only when Settings says so;
+  // otherwise a tap asks. Either way the answer is kept on the phone (cache.ts), so a film is asked about once.
+  const [langs, setLangs] = useState<string[] | null>(() => peek<string[]>(langsKey(t.id), LANGS_TTL) ?? null);
+  const [asked, setAsked] = useState(() => autoLangs());
+  const [posterOk, setPosterOk] = useState(true);
   useEffect(() => {
-    if (!addon || t.kind !== "movie") return;
+    if (!addon || t.kind !== "movie" || !asked || langs) return;
     let on = true;
     const wait = setTimeout(() => {
-      loadStreams(addon, t.id).then(
-        (l) => on && setStreams(l),
-        () => {},
+      loadLangs(addon, t.id).then(
+        (l) => on && setLangs(l),
+        () => on && setAsked(false),
       );
-    }, 300);
+    }, 300); // a short wait skips cards that are swiped past
     return () => {
       on = false;
       clearTimeout(wait);
     };
-  }, [addon, t.id, t.kind]);
+  }, [addon, t.id, t.kind, asked, langs]);
 
-  const langs = streams && [...new Set(streams.map((s) => s.lang))];
   const end = (commit: boolean) => {
     from.current = null;
     setHeld(false);
@@ -149,14 +157,24 @@ function Card({ t, mark, addon, choose }: { t: Title; mark: Bookmark; addon: str
     >
       <div className="k-swipe-poster">
         {/* eslint-disable-next-line @next/next/no-img-element -- remote posters, no paid image optimizing */}
-        {t.poster && <img src={t.poster} alt="" draggable={false} />}
-        {Math.abs(x) > 24 && <strong className={x > 0 ? "k-yes" : "k-no"}>{x > 0 ? "Keep" : "Drop"}</strong>}
+        {t.poster && posterOk ? <img src={t.poster} alt="" draggable={false} onError={() => setPosterOk(false)} /> : <span className="k-noposter">{t.name}</span>}
+        {Math.abs(x) > 24 && <strong className={x > 0 ? "k-yes" : "k-no"}>{x > 0 ? "Keep" : "Not for us"}</strong>}
       </div>
       <h1>{t.name}</h1>
       <p className="k-meta">{[t.year, t.rating ? `IMDb ${t.rating.toFixed(1)}` : null, t.genres].filter(Boolean).join(" · ")}</p>
       {mark.note && <p className="k-why">{mark.note}</p>}
       {t.kind === "movie" && addon && (
-        <p className={langs && !langs.includes("lt") ? "k-langs k-nolt" : "k-langs"}>{!langs ? "Checking languages…" : langs.length ? langs.map(langName).join(", ") : "No files listed"}</p>
+        <p className={langs && !langs.includes("lt") ? "k-langs k-nolt" : "k-langs"}>
+          {langs ? (
+            langs.length ? langs.map(langName).join(", ") : "No files listed"
+          ) : asked ? (
+            "Checking languages…"
+          ) : (
+            <button onPointerDown={(e) => e.stopPropagation()} onClick={() => setAsked(true)}>
+              Show languages
+            </button>
+          )}
+        </p>
       )}
       <p className="k-plot">{t.plot}</p>
       <a href={`#/t/${t.id}`} draggable={false}>
