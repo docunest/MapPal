@@ -8,6 +8,7 @@ import { call, type State } from "./client";
 import { clock, costName, episodeCode, langName, minutesText, qualityName, sizeName, versionName, voiceName } from "./format";
 import type { PlayRequest } from "./Player";
 import { allTags, listsFirst } from "./tags";
+import { KidFit } from "./Filters";
 
 interface Props {
   id: string;
@@ -89,7 +90,10 @@ export function TitleView({ id, state, bookmark, ban, watched, play }: Props) {
           <div>
             <h1>{t.name}</h1>
             {t.originalName && t.originalName !== t.name && <p className="k-orig">{t.originalName}</p>}
-            <p className="k-meta">{[t.year, minutesText(t) ?? d?.minutes, t.rating ? `IMDb ${t.rating.toFixed(1)}` : null].filter(Boolean).join(" · ")}</p>
+            <p className="k-meta">
+            <KidFit t={t} />
+          </p>
+          <p className="k-meta">{[t.year, minutesText(t) ?? d?.minutes, t.rating ? `IMDb ${t.rating.toFixed(1)}` : null].filter(Boolean).join(" · ")}</p>
             <p className="k-meta">{t.genres}</p>
             {review ? (
               <button className="k-btn" onClick={() => bookmark(t, { tags: withoutReview(mark.tags) })}>

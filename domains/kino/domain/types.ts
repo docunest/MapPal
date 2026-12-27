@@ -30,6 +30,8 @@ export interface Title {
   added: number | null;
   minutes?: number | null; // the film, or one episode of a series
   langs?: string[] | null; // languages on filmai.in (a series: episode 1); null = not looked yet
+  kidFit?: number | null; // 1-5, how good for the 6-year-old: an assistant's judgement
+  kidNote?: string; // why (what to watch out for)
 }
 
 export interface Detail {

@@ -1223,6 +1223,8 @@ model KinoTitle {
   minutes      Int? // the film, or one episode of a series
   langs        String[] @default([]) // languages on filmai.in (a series: episode 1); empty until the phone has looked
   langsAt      DateTime? @map("langs_at")
+  kidFit       Int?     @map("kid_fit") // 1-5: how good for the 6-year-old (assistant's judgement)
+  kidNote      String   @default("") @map("kid_note")
   seenAt       DateTime @default(now()) @map("seen_at")
 
   @@index([kind, added])

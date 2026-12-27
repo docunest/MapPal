@@ -10,7 +10,7 @@ import { IndexLangs, Langs, type Learn } from "./Langs";
 import type { State } from "./client";
 import { minutesText } from "./format";
 import { allTags } from "./tags";
-import { Filters, passes, Row, useFilter, useView, ViewSwitch } from "./Filters";
+import { Filters, KidFit, passes, Row, useFilter, useView, ViewSwitch } from "./Filters";
 
 type Choice = { kind: "keep"; list: string; superLike: boolean } | { kind: "skip" | "drop" | "ban" };
 const FAR = 90; // px a card must travel to count
@@ -233,6 +233,9 @@ function Card({ t, mark, addon, learn, right, swipe }: { t: Title; mark: Bookmar
       <h1>{t.name}</h1>
       <p className="k-meta">{[t.kind === "series" ? "Series" : null, t.year, minutesText(t), t.rating ? `IMDb ${t.rating.toFixed(1)}` : null, t.genres].filter(Boolean).join(" · ")}</p>
       {mark.note && <p className="k-why">{mark.note}</p>}
+      <p className="k-meta">
+        <KidFit t={t} />
+      </p>
       <Langs t={t} addon={addon} learn={learn} />
       <p className="k-plot">{t.plot}</p>
       <a href={`#/t/${t.id}`} draggable={false}>

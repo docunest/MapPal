@@ -175,5 +175,9 @@ export const MIGRATIONS: ReadonlyArray<{ name: string; sql: string }> = [
   {
     "name": "20261228090000_kino_langs",
     "sql": "-- Languages a title has on filmai.in (a series: its first episode), as read by the phone; and when.\nALTER TABLE \"kino_title\" ADD COLUMN \"langs\" TEXT[] NOT NULL DEFAULT ARRAY[]::TEXT[];\nALTER TABLE \"kino_title\" ADD COLUMN \"langs_at\" TIMESTAMP(3);\n"
+  },
+  {
+    "name": "20261228120000_kino_kid_fit",
+    "sql": "-- How good a title is for the family's 6-year-old (1-5) and why: an assistant's judgement (AI), shown as such.\nALTER TABLE \"kino_title\" ADD COLUMN \"kid_fit\" INTEGER;\nALTER TABLE \"kino_title\" ADD COLUMN \"kid_note\" TEXT NOT NULL DEFAULT '';\n"
   }
 ];

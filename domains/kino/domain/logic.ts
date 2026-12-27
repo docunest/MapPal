@@ -62,6 +62,10 @@ export const fitsLength = (minutes: number | null | undefined, id: LengthId | nu
   return Boolean(l && minutes && minutes >= l.min && minutes <= l.max);
 };
 
+/** "Good for the 6-year-old", 1-5 (an assistant's judgement). Dated things (smoking, old manners) don't lower it. */
+export const KID_FIT = { 5: "Great for 6", 4: "Fine for 6", 3: "With a parent", 2: "Better at 8+", 1: "Not for 6" } as const;
+export const okKidFit = (n: unknown) => (typeof n === "number" && Number.isInteger(n) && n >= 1 && n <= 5 ? n : null);
+
 /** The owner's main lists: who the film is for. They are plain tags, shown first everywhere. */
 export const LISTS = [
   { tag: "Me", label: "Dad" },

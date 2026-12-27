@@ -49,6 +49,9 @@ No places pull, usage percentage or cost log is needed for any of this.
 - **Lengths:** Kino filters by film length, or by one episode for a series. `filmai_library` shows `length ?` where it's
   unknown: fill those with `filmai_set_minutes` from what you know (typical episode for a series), also for every title you
   suggest. filmai.in's runtime replaces it when the owner opens the title.
+- **Good for the 6-year-old:** give every title you suggest `kid_fit` (5 great, 4 fine, 3 with a parent, 2 better at 8+,
+  1 not for 6) and a short `kid_note` on what to watch out for (fear, violence, death, crude jokes). Dated things like smoking
+  or old manners don't lower it: the family explains those. Fill missing ones (`6yo: ?` in `filmai_library`).
 - `note`: one short line on why it fits; the app shows it under the poster.
 
 ## New titles (refreshing the index)

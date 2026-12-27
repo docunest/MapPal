@@ -1,13 +1,25 @@
 "use client";
 // Films or series, and how long (a film, or one episode of a series). Titles without a known length drop out once a length is picked.
 import { useState } from "react";
-import { fitsLength, LENGTHS, SUPER, type LengthId } from "../domain/logic";
+import { fitsLength, KID_FIT, LENGTHS, SUPER, type LengthId } from "../domain/logic";
 import type { Kind, Title } from "../domain/types";
 import { langName, minutesText } from "./format";
 
-export type Filter = { kind: Kind | null; length: LengthId | null; lang: string | null };
-export const NO_FILTER: Filter = { kind: null, length: null, lang: null };
-export const passes = (t: Title | undefined, f: Filter) => Boolean(t) && (!f.kind || t!.kind === f.kind) && fitsLength(t!.minutes, f.length) && (!f.lang || Boolean(t!.langs?.includes(f.lang)));
+export type Filter = { kind: Kind | null; length: LengthId | null; lang: string | null; kid: number | null };
+export const NO_FILTER: Filter = { kind: null, length: null, lang: null, kid: null };
+export const passes = (t: Title | undefined, f: Filter) =>
+  Boolean(t) && (!f.kind || t!.kind === f.kind) && fitsLength(t!.minutes, f.length) && (!f.lang || Boolean(t!.langs?.includes(f.lang))) && (!f.kid || (t!.kidFit ?? 0) >= f.kid);
+
+/** "Fine for 6 · a scary witch scene" (Claude's judgement), or null when not judged yet. */
+export const kidText = (t: Title) => (t.kidFit ? `${KID_FIT[t.kidFit as keyof typeof KID_FIT]}${t.kidNote ? ` · ${t.kidNote}` : ""}` : null);
+export function KidFit({ t }: { t: Title }) {
+  const text = kidText(t);
+  return text ? (
+    <small className={`k-kid k-kid${t.kidFit}`} title="Claude's judgement for a 6-year-old">
+      6 y.o.: {text}
+    </small>
+  ) : null;
+}
 const LANG_ORDER = ["lt", "ltsub", "en", "ensub", "ru", "rusub"];
 
 export function useFilter() {
@@ -19,6 +31,7 @@ export function Filters({ f, set, titles }: { f: Filter; set: (f: Filter) => voi
   const known = titles.filter((t): t is Title => Boolean(t));
   const noLength = known.filter((t) => !t.minutes).length;
   const noLangs = known.filter((t) => !t.langs).length;
+  const noKid = known.filter((t) => !t.kidFit).length;
   const langs = [...new Set(known.flatMap((t) => t.langs ?? []))].sort((a, b) => (LANG_ORDER.indexOf(a) + 1 || 99) - (LANG_ORDER.indexOf(b) + 1 || 99));
   return (
     <>
@@ -51,6 +64,14 @@ export function Filters({ f, set, titles }: { f: Filter; set: (f: Filter) => voi
           ))}
         </div>
       )}
+      <div className="k-row k-tags" role="group" aria-label="For a 6-year-old (Claude's judgement)">
+        {([[null, "Any age"], [5, "Great for 6"], [4, "Fine for 6+"], [3, "With a parent+"]] as const).map(([k, label]) => (
+          <button key={label} aria-pressed={f.kid === k} onClick={() => set({ ...f, kid: k })}>
+            {label}
+          </button>
+        ))}
+      </div>
+      {f.kid && noKid > 0 && <p className="k-hint">{noKid} not judged for a 6-year-old yet are hidden.</p>}
       {f.length && noLength > 0 && <p className="k-hint">{noLength} without a known length are hidden.</p>}
       {f.lang && noLangs > 0 && <p className="k-hint">{noLangs} not checked for languages yet are hidden.</p>}
     </>
@@ -111,6 +132,7 @@ export function Row({ t, note, tags, children }: { t: Title; note?: string; tags
           {t.originalName && t.originalName !== t.name && <small>{t.originalName}</small>}
           <small>{[t.kind === "series" ? "Series" : "Film", t.year, minutesText(t), t.rating ? `IMDb ${t.rating.toFixed(1)}` : null].filter(Boolean).join(" · ")}</small>
           {tags && tags.length > 0 && <small className="k-line-tags">{tags.join(" · ")}</small>}
+          <KidFit t={t} />
           {note && <small className="k-line-note">{note}</small>}
         </span>
       </a>

@@ -17,6 +17,8 @@ export const toTitle = (r: TitleRow): Title => ({
   added: r.added,
   minutes: r.minutes,
   langs: r.langsAt ? r.langs : null,
+  kidFit: r.kidFit,
+  kidNote: r.kidNote,
 });
 
 export type IndexRow = Title & { imdb: string | null };
@@ -92,6 +94,16 @@ export async function setMinutes(rows: { id: string; minutes: number }[]): Promi
   return prisma.$executeRaw`
     UPDATE "kino_title" AS k SET minutes = r.minutes
     FROM jsonb_to_recordset(${json}::jsonb) AS r(id text, minutes int)
+    WHERE k.id = r.id`;
+}
+
+/** An assistant's "good for the 6-year-old" score (1-5) and reason. */
+export async function setKidFit(rows: { id: string; fit: number; note: string }[]): Promise<number> {
+  if (!rows.length) return 0;
+  const json = JSON.stringify(rows);
+  return prisma.$executeRaw`
+    UPDATE "kino_title" AS k SET kid_fit = r.fit, kid_note = r.note
+    FROM jsonb_to_recordset(${json}::jsonb) AS r(id text, fit int, note text)
     WHERE k.id = r.id`;
 }
 

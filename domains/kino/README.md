@@ -31,6 +31,9 @@ Alive: `/api/kino/health` (public: counts only).
   automatic check, or "Check languages for N titles here" above a list: one at a time, 250 ms apart, stops after repeated
   refusals) and saved through `/api/kino/langs`, so every device and the language filter can use them. `filmai_library` shows them.
   Indexing the whole 41,000-title index this way would take the phone hours, so it is done per list.
+- **Good for the 6-year-old** (`kino_title.kid_fit` 1-5, `kid_note`): an assistant's judgement (`kid_fit`/`kid_note` on
+  `filmai_bookmark` items), labelled as Claude's on cards, rows and the title page, with a filter. Fear, violence, death and
+  crude jokes count; dated things (smoking, old manners) don't.
 - **Phone cache** (`ui/cache.ts`, localStorage, 400 answers): details 7 days, languages 12 h, searches 1 h, a title 6 h.
   Languages (cards and list rows; a series by its first episode) load on tap unless Settings turns on the automatic check;
   then only rows on screen ask.

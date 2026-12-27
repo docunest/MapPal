@@ -142,3 +142,7 @@
 .k-star-inline { color: var(--accent); }
 .k-index { margin: 4px 0 8px; font-size: 14px; }
 .k-index button { padding: 6px 12px; border-radius: 8px; border: 1px solid #9fd8a4; background: none; color: #9fd8a4; font: inherit; }
+.k-kid { display: block; opacity: 1 !important; }
+.k-kid5, .k-kid4 { color: #9fd8a4; }
+.k-kid3 { color: var(--accent); }
+.k-kid2, .k-kid1 { color: #f08a7a; }

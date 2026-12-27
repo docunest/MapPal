@@ -19,3 +19,11 @@ test("filters: kind, length and language", () => {
   assert.equal(passes(unchecked, NO_FILTER), true);
   assert.equal(passes(undefined, NO_FILTER), false);
 });
+
+test("filters: good for the 6-year-old (not judged yet drop out only while it's picked)", () => {
+  assert.equal(passes(t({ kidFit: 5 }), { ...NO_FILTER, kid: 5 }), true);
+  assert.equal(passes(t({ kidFit: 3 }), { ...NO_FILTER, kid: 4 }), false);
+  assert.equal(passes(t({ kidFit: 4 }), { ...NO_FILTER, kid: 3 }), true);
+  assert.equal(passes(t({ kidFit: null }), { ...NO_FILTER, kid: 3 }), false);
+  assert.equal(passes(t({ kidFit: null }), NO_FILTER), true);
+});

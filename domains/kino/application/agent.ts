@@ -1,5 +1,5 @@
 // For assistants (MapPal connector): search the index, make bookmark lists, refresh, load a dump.
-import { cleanTags, hasTag, okMinutes, parseTitleId, REVIEW, searchKey } from "../domain/logic";
+import { cleanTags, hasTag, okKidFit, okMinutes, parseTitleId, REVIEW, searchKey } from "../domain/logic";
 import type { Title, Wish } from "../domain/types";
 import { BadRequest } from "../infrastructure/http";
 import { createLink } from "../infrastructure/links";
@@ -8,7 +8,7 @@ import { searchTitles, toRows } from "./library";
 
 const obj = (v: unknown) => (v && typeof v === "object" ? (v as Record<string, unknown>) : {});
 
-const len = (t: Title) => `${t.minutes ? `${t.minutes} min${t.kind === "series" ? "/episode" : ""}` : "length ?"}${t.langs ? ` | langs: ${t.langs.join(" ") || "none"}` : ""}`;
+const len = (t: Title) => `${t.minutes ? `${t.minutes} min${t.kind === "series" ? "/episode" : ""}` : "length ?"}${t.langs ? ` | langs: ${t.langs.join(" ") || "none"}` : ""} | 6yo: ${t.kidFit ? `${t.kidFit}/5${t.kidNote ? ` (${t.kidNote})` : ""}` : "?"}`;
 const line = (t: Title, plot: number) => `${t.id} | ${t.name}${t.originalName && t.originalName !== t.name ? ` / ${t.originalName}` : ""} (${t.year ?? "?"}) | ${t.kind} | ${len(t)} | ${t.rating ?? "-"} | ${t.genres}${plot ? ` | ${t.plot.replace(/\s+/g, " ").slice(0, plot)}` : ""}`;
 
 export async function agentSearch(a: Record<string, unknown>) {
@@ -100,10 +100,13 @@ export async function agentBookmark(a: Record<string, unknown>, by: string) {
   // Lengths can ride along with any mode (same as filmai_set_minutes).
   const lengths = items.map((x) => ({ id: String(x.id), minutes: okMinutes(Number(x.minutes)) })).filter((r): r is { id: string; minutes: number } => known.has(r.id) && r.minutes !== null);
   const timed = lengths.length ? await repo.setMinutes(lengths) : 0;
+  // "Good for the 6-year-old" too.
+  const fits = items.map((x) => ({ id: String(x.id), fit: okKidFit(Number(x.kid_fit)), note: typeof x.kid_note === "string" ? x.kid_note.trim().slice(0, 300) : "" })).filter((r): r is { id: string; fit: number; note: string } => known.has(r.id) && r.fit !== null);
+  const judged = fits.length ? await repo.setKidFit(fits) : 0;
   const n = writes.length;
   const bad = items.map((x) => String(x.id)).filter((id) => !known.has(id));
   const did = { add: "Bookmarked", set_tags: "Retagged", remove_tags: "Untagged", delete: "Removed" }[mode];
-  return `${did} ${n}${timed ? `, ${timed} lengths saved` : ""}${shared.length && mode !== "delete" ? ` (${shared.join(", ")})` : ""}.${mode !== "add" && n < items.length - bad.length - skipped.length ? ` ${items.length - bad.length - skipped.length - n} were not bookmarked.` : ""}${skipped.length ? ` Banned by the owner, left alone: ${skipped.join(", ")}.` : ""}${declined.length ? ` Dropped by the owner in Review earlier, not suggested again: ${declined.join(", ")}.` : ""}${bad.length ? ` Not in the index: ${bad.join(", ")}` : ""}${wished ? ` ${wished} left by name: Kino looks them up on filmai.in the next time the owner opens it; filmai_library then shows which were not found.` : ""}`;
+  return `${did} ${n}${timed ? `, ${timed} lengths saved` : ""}${judged ? `, ${judged} kid scores saved` : ""}${shared.length && mode !== "delete" ? ` (${shared.join(", ")})` : ""}.${mode !== "add" && n < items.length - bad.length - skipped.length ? ` ${items.length - bad.length - skipped.length - n} were not bookmarked.` : ""}${skipped.length ? ` Banned by the owner, left alone: ${skipped.join(", ")}.` : ""}${declined.length ? ` Dropped by the owner in Review earlier, not suggested again: ${declined.join(", ")}.` : ""}${bad.length ? ` Not in the index: ${bad.join(", ")}` : ""}${wished ? ` ${wished} left by name: Kino looks them up on filmai.in the next time the owner opens it; filmai_library then shows which were not found.` : ""}`;
 }
 
 /** Lengths from the assistant's own knowledge (film, or one typical episode). filmai.in's runtime replaces them when the phone opens a title. */
