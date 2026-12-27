@@ -15,6 +15,7 @@ export const toTitle = (r: TitleRow): Title => ({
   plot: r.plot,
   poster: r.poster,
   added: r.added,
+  minutes: r.minutes,
 });
 
 export type IndexRow = Title & { imdb: string | null };
@@ -53,6 +54,8 @@ export interface Query {
   yearFrom?: number;
   yearTo?: number;
   minRating?: number;
+  minMinutes?: number;
+  maxMinutes?: number;
   sort?: "new" | "rating" | "year";
   offset?: number;
   limit?: number;
@@ -65,6 +68,7 @@ export async function findTitles(q: Query): Promise<{ total: number; titles: Tit
     kind: q.kind,
     year: q.yearFrom || q.yearTo ? { gte: q.yearFrom, lte: q.yearTo } : undefined,
     rating: q.minRating ? { gte: q.minRating } : undefined,
+    minutes: q.minMinutes || q.maxMinutes ? { gte: q.minMinutes, lte: q.maxMinutes } : undefined,
     genres: q.genre ? { contains: q.genre, mode: "insensitive" } : undefined,
     AND: [
       ...words.map((w) => ({ search: { contains: w } })),
@@ -78,6 +82,16 @@ export async function findTitles(q: Query): Promise<{ total: number; titles: Tit
     prisma.kinoTitle.findMany({ where, orderBy, skip: Math.max(0, q.offset ?? 0), take: Math.min(200, Math.max(1, q.limit ?? 60)) }),
   ]);
   return { total, titles: rows.map(toTitle) };
+}
+
+/** Lengths in minutes (the film, or one episode). The newest answer wins: filmai.in's runtime via the phone, or an assistant. */
+export async function setMinutes(rows: { id: string; minutes: number }[]): Promise<number> {
+  if (!rows.length) return 0;
+  const json = JSON.stringify(rows);
+  return prisma.$executeRaw`
+    UPDATE "kino_title" AS k SET minutes = r.minutes
+    FROM jsonb_to_recordset(${json}::jsonb) AS r(id text, minutes int)
+    WHERE k.id = r.id`;
 }
 
 export const getTitle = async (id: string) => {

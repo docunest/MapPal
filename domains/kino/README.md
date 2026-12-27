@@ -24,6 +24,8 @@ Alive: `/api/kino/health` (public: counts only).
   and `filmai_bookmark` won't add them again tagged `to review`. A plain bookmark the owner asks for still works.
 - **Lists:** `kid alone`, `family`, `Me` (`domain/logic.ts` `LISTS`) are tags shown first in My films and on a title. A review
   card keeps to the lists the suggestion came with, else to the ones last chosen on that phone; "Keep to" changes them.
+- **Length filter** (My films, Review): films or series, and minutes (`kino_title.minutes`: the film, or one episode).
+  Filled by assistants (`filmai_set_minutes`) and by the phone from filmai.in's runtime when a film is opened (`/api/kino/minutes`).
 - **Phone cache** (`ui/cache.ts`, localStorage, 400 answers): details 7 days, languages 12 h, searches 1 h, a title 6 h.
   Languages on review cards load on tap unless Settings turns on the automatic check.
 - **Sync:** `updatedAt`, last write wins. The phone keeps a copy and queues changes while offline (`ui/client.ts`).

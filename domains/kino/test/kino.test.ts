@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { cleanTags, hasTag, keepTo, listsOf, withoutReview, isDone, matchName, nextEpisode, parseTitleId, parseWatchKey, pickVersion, searchKey, sortEpisodes, upNext, watchKey } from "../domain/logic";
+import { cleanTags, fitsLength, hasTag, keepTo, listsOf, parseMinutes, withoutReview, isDone, matchName, nextEpisode, parseTitleId, parseWatchKey, pickVersion, searchKey, sortEpisodes, upNext, watchKey } from "../domain/logic";
 import { isWrongKey, parseAddon, toEpisodes, toStreams, toTitle } from "../domain/addon";
 import { DEFAULT_PREFS, type Stream, type Watch } from "../domain/types";
 
@@ -96,4 +96,20 @@ test("lists: keeping a suggestion moves it off the review pile onto the chosen l
   assert.deepEqual(keepTo(["To Review", "me"], ["Me"]), ["me"]);
   assert.deepEqual(listsOf(["to review", "FAMILY", "dogs", "me"]), ["family", "Me"]);
   assert.deepEqual(keepTo(["to review"], []), []);
+});
+
+test("lengths: filmai.in runtime text and the length filter", () => {
+  assert.equal(parseMinutes("95 min"), 95);
+  assert.equal(parseMinutes("1 h 35 min"), 95);
+  assert.equal(parseMinutes("2 val. 5 min."), 125);
+  assert.equal(parseMinutes("1:35"), 95);
+  assert.equal(parseMinutes("2h"), 120);
+  assert.equal(parseMinutes(""), null);
+  assert.equal(parseMinutes("N/A"), null);
+  assert.equal(fitsLength(25, "30"), true);
+  assert.equal(fitsLength(45, "30"), false);
+  assert.equal(fitsLength(95, "100"), true);
+  assert.equal(fitsLength(130, "long"), true);
+  assert.equal(fitsLength(null, "60"), false);
+  assert.equal(fitsLength(null, null), true);
 });

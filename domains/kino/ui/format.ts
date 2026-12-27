@@ -12,3 +12,6 @@ export const costName = (v: Stream) => [v.cost === "0" ? "free" : v.cost ? `cost
 export const versionName = (v: Stream) => `${langName(v.lang)}, ${qualityName(v.quality)}`;
 export const clock = (s: number) => (s >= 3600 ? `${Math.floor(s / 3600)} h ${Math.floor((s % 3600) / 60)} min` : `${Math.max(1, Math.floor(s / 60))} min`);
 export const episodeCode = (s: number, e: number) => (s ? `S${s} E${e}` : `Special ${e}`);
+
+/** "95 min", or "45 min an episode" for a series; null when unknown. */
+export const minutesText = (t: { kind: string; minutes?: number | null }) => (t.minutes ? `${t.minutes} min${t.kind === "series" ? " an episode" : ""}` : null);

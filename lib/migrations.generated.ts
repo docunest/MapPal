@@ -167,5 +167,9 @@ export const MIGRATIONS: ReadonlyArray<{ name: string; sql: string }> = [
   {
     "name": "20261227120000_kino_dropped",
     "sql": "-- Suggestions the owner swiped away in Review: not banned, but assistants don't suggest them again. Always \"removed\" too.\nALTER TABLE \"kino_bookmark\" ADD COLUMN \"dropped\" BOOLEAN NOT NULL DEFAULT false;\n"
+  },
+  {
+    "name": "20261227180000_kino_minutes",
+    "sql": "-- Length in minutes: the whole film, or one episode of a series. Filled by the phone (filmai.in's runtime) or by an assistant.\nALTER TABLE \"kino_title\" ADD COLUMN \"minutes\" INTEGER;\n"
   }
 ];

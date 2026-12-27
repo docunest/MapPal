@@ -46,6 +46,9 @@ No places pull, usage percentage or cost log is needed for any of this.
 - **Lists** are three tags shown first everywhere: `kid alone` (the kid watches by themselves), `family` (watch together),
   `Me` (the owner's adult list). Give a suggestion the list it is meant for (with `to review`): Kino then keeps it there
   when swiped right; the owner can change it on the card.
+- **Lengths:** Kino filters by film length, or by one episode for a series. `filmai_library` shows `length ?` where it's
+  unknown: fill those with `filmai_set_minutes` from what you know (typical episode for a series), also for every title you
+  suggest. filmai.in's runtime replaces it when the owner opens the title.
 - `note`: one short line on why it fits; the app shows it under the poster.
 
 ## New titles (refreshing the index)

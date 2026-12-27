@@ -1,5 +1,5 @@
 // For assistants (MapPal connector): search the index, make bookmark lists, refresh, load a dump.
-import { cleanTags, hasTag, parseTitleId, REVIEW, searchKey } from "../domain/logic";
+import { cleanTags, hasTag, okMinutes, parseTitleId, REVIEW, searchKey } from "../domain/logic";
 import type { Title, Wish } from "../domain/types";
 import { BadRequest } from "../infrastructure/http";
 import { createLink } from "../infrastructure/links";
@@ -8,11 +8,12 @@ import { searchTitles, toRows } from "./library";
 
 const obj = (v: unknown) => (v && typeof v === "object" ? (v as Record<string, unknown>) : {});
 
-const line = (t: Title, plot: number) => `${t.id} | ${t.name}${t.originalName && t.originalName !== t.name ? ` / ${t.originalName}` : ""} (${t.year ?? "?"}) | ${t.kind} | ${t.rating ?? "-"} | ${t.genres}${plot ? ` | ${t.plot.replace(/\s+/g, " ").slice(0, plot)}` : ""}`;
+const len = (t: Title) => (t.minutes ? `${t.minutes} min${t.kind === "series" ? "/episode" : ""}` : "length ?");
+const line = (t: Title, plot: number) => `${t.id} | ${t.name}${t.originalName && t.originalName !== t.name ? ` / ${t.originalName}` : ""} (${t.year ?? "?"}) | ${t.kind} | ${len(t)} | ${t.rating ?? "-"} | ${t.genres}${plot ? ` | ${t.plot.replace(/\s+/g, " ").slice(0, plot)}` : ""}`;
 
 export async function agentSearch(a: Record<string, unknown>) {
   const p = new URLSearchParams();
-  for (const [from, to] of [["query", "q"], ["kind", "kind"], ["genre", "genre"], ["year_from", "from"], ["year_to", "to"], ["min_rating", "rating"], ["sort", "sort"], ["offset", "offset"], ["limit", "limit"]]) if (a[from] != null) p.set(to, String(a[from]));
+  for (const [from, to] of [["query", "q"], ["kind", "kind"], ["genre", "genre"], ["year_from", "from"], ["year_to", "to"], ["min_rating", "rating"], ["min_minutes", "minMin"], ["max_minutes", "maxMin"], ["sort", "sort"], ["offset", "offset"], ["limit", "limit"]]) if (a[from] != null) p.set(to, String(a[from]));
   if (Array.isArray(a.plot_words)) for (const w of a.plot_words) p.append("word", String(w));
   const [r, banned, dropped] = await Promise.all([searchTitles(p), repo.listBanned(), repo.listDropped().then((d) => new Set(d))]);
   const ok = r.titles.filter((t) => !banned.includes(t.id));
@@ -102,19 +103,31 @@ export async function agentBookmark(a: Record<string, unknown>, by: string) {
   return `${did} ${n}${shared.length && mode !== "delete" ? ` (${shared.join(", ")})` : ""}.${mode !== "add" && n < items.length - bad.length - skipped.length ? ` ${items.length - bad.length - skipped.length - n} were not bookmarked.` : ""}${skipped.length ? ` Banned by the owner, left alone: ${skipped.join(", ")}.` : ""}${declined.length ? ` Dropped by the owner in Review earlier, not suggested again: ${declined.join(", ")}.` : ""}${bad.length ? ` Not in the index: ${bad.join(", ")}` : ""}${wished ? ` ${wished} left by name: Kino looks them up on filmai.in the next time the owner opens it; filmai_library then shows which were not found.` : ""}`;
 }
 
+/** Lengths from the assistant's own knowledge (film, or one typical episode). filmai.in's runtime replaces them when the phone opens a title. */
+export async function agentMinutes(a: Record<string, unknown>) {
+  const items = (Array.isArray(a.items) ? a.items.slice(0, 500) : []).map(obj);
+  const rows = items.map((x) => ({ id: String(x.id ?? ""), minutes: okMinutes(Number(x.minutes)) })).filter((r): r is { id: string; minutes: number } => Boolean(parseTitleId(r.id)) && r.minutes !== null);
+  if (!rows.length) throw new BadRequest("items need id and minutes (1–600).");
+  const n = await repo.setMinutes(rows);
+  return `Saved ${n} lengths.${n < rows.length ? ` ${rows.length - n} ids are not in the index.` : ""}${rows.length < items.length ? ` ${items.length - rows.length} items had no usable id or minutes.` : ""}`;
+}
+
 export async function agentLibrary(a: Record<string, unknown> = {}) {
   const [all, watch, wishes, banned, dropped] = await Promise.all([repo.listBookmarks(), repo.listWatch(), repo.getWishes(), repo.listBanned(), repo.listDropped()]);
   const tag = typeof a.tag === "string" && a.tag.trim() ? a.tag : null;
   const marks = tag ? all.filter((m) => hasTag(m.tags, tag)) : all;
   const seen = tag ? [] : watch.slice(0, 500);
-  const name = new Map((await repo.getTitles([...new Set([...marks.map((m) => m.titleId), ...seen.map((w) => w.titleId), ...(tag ? [] : [...banned, ...dropped])])])).map((t) => [t.id, `${t.name}${t.originalName && t.originalName !== t.name ? ` / ${t.originalName}` : ""} (${t.year ?? "?"})`]));
+  const titles = await repo.getTitles([...new Set([...marks.map((m) => m.titleId), ...seen.map((w) => w.titleId), ...(tag ? [] : [...banned, ...dropped])])]);
+  const name = new Map(titles.map((t) => [t.id, `${t.name}${t.originalName && t.originalName !== t.name ? ` / ${t.originalName}` : ""} (${t.year ?? "?"})`]));
+  const info = new Map(titles.map((t) => [t.id, `${t.kind}, ${len(t)}`]));
+  const noLength = marks.filter((m) => !titles.find((t) => t.id === m.titleId)?.minutes).length;
   const done = new Set(watch.filter((w) => w.done).map((w) => w.titleId));
   const counts = new Map<string, number>();
   for (const t of all.flatMap((m) => m.tags)) counts.set(t, (counts.get(t) ?? 0) + 1);
   return [
     `Tags: ${[...counts].map(([t, n]) => `${t} (${n})`).join(", ") || "none"}`,
-    `Bookmarks${tag ? ` tagged ${tag}` : ""} (${marks.length}): id | name | tags | note`,
-    ...marks.map((m) => `${m.titleId} | ${name.get(m.titleId) ?? "?"}${done.has(m.titleId) ? " [watched]" : ""} | ${m.tags.join(", ") || "-"} | ${m.note || "-"}`),
+    `Bookmarks${tag ? ` tagged ${tag}` : ""} (${marks.length}${noLength ? `, ${noLength} without a length: add them with filmai_set_minutes` : ""}): id | name | kind, length | tags | note`,
+    ...marks.map((m) => `${m.titleId} | ${name.get(m.titleId) ?? "?"}${done.has(m.titleId) ? " [watched]" : ""} | ${info.get(m.titleId) ?? "?"} | ${m.tags.join(", ") || "-"} | ${m.note || "-"}`),
     ...(wishes.length ? [`Asked for by name (${wishes.length})`, ...wishes.map((w) => `${w.name} (${w.year ?? "?"}) | ${w.missing ? "NOT FOUND on filmai.in" : "waiting until Kino is opened"}`)] : []),
     ...(tag || !banned.length ? [] : [`Banned, never suggest (${banned.length}): ${banned.map((id) => `${id} ${name.get(id) ?? "?"}`).join("; ")}`]),
     ...(tag || !dropped.length ? [] : [`Dropped in Review, don't suggest again unless the owner names them (${dropped.length}): ${dropped.map((id) => `${id} ${name.get(id) ?? "?"}`).join("; ")}`]),

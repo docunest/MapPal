@@ -1220,6 +1220,7 @@ model KinoTitle {
   position     Int      @default(0) // place in the provider's own order
   gone         Boolean  @default(false)
   imdb         String?
+  minutes      Int? // the film, or one episode of a series
   seenAt       DateTime @default(now()) @map("seen_at")
 
   @@index([kind, added])

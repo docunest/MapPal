@@ -1,11 +1,11 @@
 "use client";
 import { useEffect, useMemo, useRef, useState } from "react";
-import { cleanTags, hasTag, pickVersion, REVIEW, upNext, watchKey, withoutReview } from "../domain/logic";
+import { cleanTags, hasTag, parseMinutes, pickVersion, REVIEW, upNext, watchKey, withoutReview } from "../domain/logic";
 import type { Bookmark, Detail, Episode, Stream, Title, Watch } from "../domain/types";
 import { loadDetail, loadStreams } from "./addon";
 import { cached, HOUR } from "./cache";
 import { call, type State } from "./client";
-import { clock, costName, episodeCode, langName, qualityName, sizeName, versionName, voiceName } from "./format";
+import { clock, costName, episodeCode, langName, minutesText, qualityName, sizeName, versionName, voiceName } from "./format";
 import type { PlayRequest } from "./Player";
 import { allTags, listsFirst } from "./tags";
 
@@ -49,7 +49,14 @@ export function TitleView({ id, state, bookmark, ban, watched, play }: Props) {
     if (!t || !addon) return;
     let on = true;
     loadDetail(addon, t).then(
-      (x) => on && (setDetail(x), setError(null)),
+      (x) => {
+        // filmai.in's runtime, saved for the length filter (no extra call: the details are loaded anyway).
+        const m = t.kind === "movie" ? parseMinutes(x.minutes) : null;
+        if (m && m !== t.minutes) void call("minutes", { id: t.id, minutes: m }).catch(() => {});
+        if (!on) return;
+        setDetail(x);
+        setError(null);
+      },
       (e: Error) => on && setError(e.message),
     );
     return () => {
@@ -82,7 +89,7 @@ export function TitleView({ id, state, bookmark, ban, watched, play }: Props) {
           <div>
             <h1>{t.name}</h1>
             {t.originalName && t.originalName !== t.name && <p className="k-orig">{t.originalName}</p>}
-            <p className="k-meta">{[t.year, d?.minutes, t.rating ? `IMDb ${t.rating.toFixed(1)}` : null].filter(Boolean).join(" · ")}</p>
+            <p className="k-meta">{[t.year, minutesText(t) ?? d?.minutes, t.rating ? `IMDb ${t.rating.toFixed(1)}` : null].filter(Boolean).join(" · ")}</p>
             <p className="k-meta">{t.genres}</p>
             {review ? (
               <button className="k-btn" onClick={() => bookmark(t, { tags: withoutReview(mark.tags) })}>

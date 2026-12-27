@@ -7,8 +7,9 @@ import type { Bookmark, Title, Watch } from "../domain/types";
 import { langsKey, LANGS_TTL, loadLangs } from "./addon";
 import { autoLangs, keepLists, peek, setKeepLists } from "./cache";
 import type { State } from "./client";
-import { langName } from "./format";
+import { langName, minutesText } from "./format";
 import { allTags } from "./tags";
+import { Filters, passes, Row, useFilter, useView, ViewSwitch } from "./Filters";
 
 type Choice = "keep" | "drop" | "ban" | "seen";
 const LABEL: Record<Choice, string> = { keep: "Kept", drop: "Not for us", ban: "Banned forever", seen: "Watched" };
@@ -31,7 +32,10 @@ export function Review({ state, bookmark, ban, drop, watched }: Props) {
   const [past, setPast] = useState<{ t: Title; mark: Bookmark; choice: Choice; before: Watch | null }[]>([]);
   const tags = allTags(waiting).filter(([x]) => x.toLowerCase() !== REVIEW);
   const shown = tag && tags.some(([x]) => x === tag) ? tag : null;
-  const list = shown ? waiting.filter((b) => hasTag(b.tags, shown)) : waiting;
+  const [filter, setFilter] = useFilter();
+  const byTag = shown ? waiting.filter((b) => hasTag(b.tags, shown)) : waiting;
+  const list = byTag.filter((b) => passes(titles.get(b.titleId), filter));
+  const unknown = byTag.filter((b) => !titles.get(b.titleId)?.minutes).length;
   const mark = list[0];
   const t = mark && titles.get(mark.titleId);
   const next = list[1] && titles.get(list[1].titleId);
@@ -39,11 +43,23 @@ export function Review({ state, bookmark, ban, drop, watched }: Props) {
   // Which lists a kept card goes to: the ones the suggestion came with, else the last choice (remembered on the phone).
   const [usual, setUsual] = useState<string[]>(keepLists);
   const [picked, setPicked] = useState<{ id: string; lists: string[] } | null>(null);
-  const lists = picked && picked.id === mark?.titleId ? picked.lists : mark && listsOf(mark.tags).length ? listsOf(mark.tags) : usual;
-  const toggle = (tag: string) => mark && setPicked({ id: mark.titleId, lists: lists.includes(tag) ? lists.filter((x) => x !== tag) : [...lists, tag] });
+  const [view, setView] = useView("review");
+  const listOf = (m: Bookmark) => (listsOf(m.tags).length ? listsOf(m.tags) : usual);
+  const lists = view === "list" ? usual : picked && picked.id === mark?.titleId ? picked.lists : mark ? listOf(mark) : usual;
+  // In the list, "Keep to" sets the lists for rows that came without one.
+  const toggle = (tag: string) => {
+    const now = lists.includes(tag) ? lists.filter((x) => x !== tag) : [...lists, tag];
+    if (view === "list") {
+      setUsual(now);
+      setKeepLists(now);
+    } else if (mark) setPicked({ id: mark.titleId, lists: now });
+  };
 
-  const choose = (choice: Choice) => {
-    if (!mark || !t) return;
+  const choose = (choice: Choice, m: Bookmark | undefined = mark, keep: string[] = lists) => {
+    const t = m && titles.get(m.titleId);
+    if (!m || !t) return;
+    const mark = m;
+    const lists = keep;
     setPast([...past, { t, mark, choice, before: state.watch.find((w) => w.key === t.id) ?? null }].slice(-50));
     if (choice === "ban") return ban(t);
     if (choice === "drop") return drop(t);
@@ -90,7 +106,41 @@ export function Review({ state, bookmark, ban, drop, watched }: Props) {
           ))}
         </div>
       )}
-      {mark && t ? (
+      <Filters f={filter} set={setFilter} unknown={unknown} />
+      <ViewSwitch v={view} set={setView} grid="Cards" />
+      {view === "list" && list.length > 0 ? (
+        <>
+          <div className="k-lists" role="group" aria-label="Keep to these lists">
+            <span>Keep to</span>
+            {LISTS.map((l) => (
+              <button key={l.tag} aria-pressed={lists.includes(l.tag)} onClick={() => toggle(l.tag)}>
+                {l.label}
+              </button>
+            ))}
+          </div>
+          <ul className="k-lines">
+            {list.map((m) => {
+              const row = titles.get(m.titleId);
+              const to = listOf(m);
+              return (
+                row && (
+                  <Row key={m.titleId} t={row} note={m.note} tags={m.tags.filter((x) => !hasTag([REVIEW], x))}>
+                    <button className="k-keep" onClick={() => choose("keep", m, to)} aria-label={`Keep ${row.name}`}>
+                      Keep
+                    </button>
+                    <button onClick={() => choose("drop", m)} aria-label={`Not for us: ${row.name}`}>
+                      Not for us
+                    </button>
+                    <button onClick={() => choose("ban", m)} aria-label={`Ban ${row.name}`}>
+                      Ban
+                    </button>
+                  </Row>
+                )
+              );
+            })}
+          </ul>
+        </>
+      ) : mark && t ? (
         <>
           <Card key={t.id} t={t} mark={mark} addon={state.addon} choose={choose} />
           <div className="k-lists" role="group" aria-label="Keep to these lists">
@@ -117,7 +167,7 @@ export function Review({ state, bookmark, ban, drop, watched }: Props) {
           {next?.poster && <link rel="preload" as="image" href={next.poster} />}
         </>
       ) : (
-        <p className="k-hint">Nothing left to review. Ask Claude for more suggestions, or go back to My films.</p>
+        <p className="k-hint">{waiting.length ? "Nothing here with these filters." : "Nothing left to review. Ask Claude for more suggestions, or go back to My films."}</p>
       )}
     </main>
   );
@@ -180,7 +230,7 @@ function Card({ t, mark, addon, choose }: { t: Title; mark: Bookmark; addon: str
         {Math.abs(x) > 24 && <strong className={x > 0 ? "k-yes" : "k-no"}>{x > 0 ? "Keep" : "Not for us"}</strong>}
       </div>
       <h1>{t.name}</h1>
-      <p className="k-meta">{[t.year, t.rating ? `IMDb ${t.rating.toFixed(1)}` : null, t.genres].filter(Boolean).join(" · ")}</p>
+      <p className="k-meta">{[t.kind === "series" ? "Series" : null, t.year, minutesText(t), t.rating ? `IMDb ${t.rating.toFixed(1)}` : null, t.genres].filter(Boolean).join(" · ")}</p>
       {mark.note && <p className="k-why">{mark.note}</p>}
       {t.kind === "movie" && addon && (
         <p className={langs && !langs.includes("lt") ? "k-langs k-nolt" : "k-langs"}>

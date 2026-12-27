@@ -1,5 +1,5 @@
 import { parseAddon } from "../domain/addon";
-import { cleanTags, parseTitleId, parseWatchKey } from "../domain/logic";
+import { cleanTags, okMinutes, parseTitleId, parseWatchKey } from "../domain/logic";
 import { DEFAULT_PREFS, type Kind } from "../domain/types";
 import { BadRequest } from "../infrastructure/http";
 import { loadAddon, saveAddon } from "../infrastructure/provider";
@@ -30,6 +30,8 @@ export function searchTitles(p: URLSearchParams) {
     yearFrom: n("from"),
     yearTo: n("to"),
     minRating: n("rating"),
+    minMinutes: n("minMin"),
+    maxMinutes: n("maxMin"),
     sort: sort === "rating" || sort === "year" ? sort : "new",
     offset: n("offset"),
     limit: n("limit"),
@@ -142,4 +144,14 @@ export async function health() {
     console.error("[kino] health", err instanceof Error ? err.message : err);
     return { ok: false, connected: false, index: null };
   }
+}
+
+/** The phone read a title's runtime on filmai.in (it opens the details anyway): saved so filters can use it. */
+export async function putMinutes(b: Record<string, unknown>) {
+  const rows = (Array.isArray(b.items) ? b.items : [b]).slice(0, 200).map((x) => {
+    const o = (x ?? {}) as Record<string, unknown>;
+    return { id: String(o.id ?? ""), minutes: okMinutes(Number(o.minutes)) };
+  });
+  const ok = rows.filter((r): r is { id: string; minutes: number } => Boolean(parseTitleId(r.id)) && r.minutes !== null);
+  return { saved: await repo.setMinutes(ok) };
 }

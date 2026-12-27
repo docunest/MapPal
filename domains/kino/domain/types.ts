@@ -28,6 +28,7 @@ export interface Title {
   plot: string;
   poster: string;
   added: number | null;
+  minutes?: number | null; // the film, or one episode of a series
 }
 
 export interface Detail {

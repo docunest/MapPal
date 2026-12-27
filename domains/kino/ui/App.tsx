@@ -10,6 +10,7 @@ import { Player, type PlayRequest } from "./Player";
 import { Review } from "./Review";
 import { Settings } from "./Settings";
 import { allTags, listsFirst } from "./tags";
+import { Filters, passes, Row, useFilter, useView, ViewSwitch } from "./Filters";
 import { TitleView } from "./TitleView";
 
 const onHash = (f: () => void) => {
@@ -228,7 +229,11 @@ function Home({ state, reload }: { state: State; reload: () => Promise<void> }) 
   const waiting = state.bookmarks.length - mine.length;
   const tags = useMemo(() => listsFirst(allTags(mine)), [mine]);
   const shown = tag && tags.some(([t]) => t === tag) ? tag : null;
-  const marks = shown ? mine.filter((b) => hasTag(b.tags, shown)) : mine;
+  const [filter, setFilter] = useFilter();
+  const [view, setView] = useView("home");
+  const byTag = shown ? mine.filter((b) => hasTag(b.tags, shown)) : mine;
+  const marks = byTag.filter((b) => passes(titles.get(b.titleId), filter));
+  const unknown = byTag.filter((b) => !titles.get(b.titleId)?.minutes).length;
   const doneFilms = state.watch.filter((w) => w.done && w.season === null);
   const seen = new Set(doneFilms.map((w) => w.titleId));
 
@@ -273,12 +278,23 @@ function Home({ state, reload }: { state: State; reload: () => Promise<void> }) 
               ))}
             </div>
           )}
-          <div className="k-grid">
-            {marks.map((b) => {
-              const t = titles.get(b.titleId);
-              return t ? <Poster key={b.titleId} t={t} sub={b.note || undefined}>{seen.has(b.titleId) && <em>Watched</em>}</Poster> : null;
-            })}
-          </div>
+          <Filters f={filter} set={setFilter} unknown={unknown} />
+          <ViewSwitch v={view} set={setView} />
+          {view === "list" ? (
+            <ul className="k-lines">
+              {marks.map((b) => {
+                const t = titles.get(b.titleId);
+                return t ? <Row key={b.titleId} t={t} note={[seen.has(b.titleId) ? "Watched" : "", b.note].filter(Boolean).join(" · ")} tags={b.tags} /> : null;
+              })}
+            </ul>
+          ) : (
+            <div className="k-grid">
+              {marks.map((b) => {
+                const t = titles.get(b.titleId);
+                return t ? <Poster key={b.titleId} t={t} sub={b.note || undefined}>{seen.has(b.titleId) && <em>Watched</em>}</Poster> : null;
+              })}
+            </div>
+          )}
         </section>
       )}
       {state.wishes.length > 0 && (

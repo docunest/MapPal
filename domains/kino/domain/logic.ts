@@ -38,6 +38,30 @@ export const hasTag = (tags: string[], tag: string) => tags.some((t) => t.toLowe
 export const REVIEW = "to review";
 export const withoutReview = (tags: string[]) => tags.filter((t) => !hasTag([REVIEW], t));
 
+/** filmai.in's runtime text ("95 min", "1 h 35 min", "1:35", "45") → minutes, or null. */
+export function parseMinutes(raw: unknown): number | null {
+  const s = String(raw ?? "").toLowerCase().trim();
+  if (!s) return null;
+  const hm = /(\d+)\s*(?:h|val|hr|hour)[^\d]*(\d+)?/.exec(s) ?? /^(\d+):(\d{2})$/.exec(s);
+  const n = hm ? Number(hm[1]) * 60 + Number(hm[2] ?? 0) : Number(/(\d+)/.exec(s)?.[1]);
+  return okMinutes(n);
+}
+export const okMinutes = (n: unknown) => (typeof n === "number" && Number.isInteger(n) && n >= 1 && n <= 600 ? n : null);
+
+/** Length filter: what a film lasts, or one episode of a series. */
+export const LENGTHS = [
+  { id: "30", label: "Up to 30 min", min: 0, max: 30 },
+  { id: "60", label: "30–60 min", min: 31, max: 60 },
+  { id: "100", label: "1–1¾ h", min: 61, max: 105 },
+  { id: "long", label: "Over 1¾ h", min: 106, max: 600 },
+] as const;
+export type LengthId = (typeof LENGTHS)[number]["id"];
+export const fitsLength = (minutes: number | null | undefined, id: LengthId | null) => {
+  if (!id) return true;
+  const l = LENGTHS.find((x) => x.id === id);
+  return Boolean(l && minutes && minutes >= l.min && minutes <= l.max);
+};
+
 /** The owner's main lists: who the film is for. They are plain tags, shown first everywhere. */
 export const LISTS = [
   { tag: "kid alone", label: "Kid alone" },
