@@ -2,13 +2,13 @@
 // Suggestions one by one (cards) or all at once (list), with the same six choices in both:
 // positive Dad / Kid / Family keep it to that list (hold the button for a super like); negative Skip (later), Not here
 // (dropped: assistants don't suggest it again), Ban (never again). Swipe right keeps to the last list used, left is Not here.
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useMemo, useRef, useState } from "react";
 import { hasTag, keepTo, LISTS, listsOf, REVIEW } from "../domain/logic";
 import type { Bookmark, Title } from "../domain/types";
-import { langsKey, LANGS_TTL, loadLangs } from "./addon";
-import { autoLangs, keepLists, peek, setKeepLists } from "./cache";
+import { keepLists, setKeepLists } from "./cache";
+import { Langs } from "./Langs";
 import type { State } from "./client";
-import { langName, minutesText } from "./format";
+import { minutesText } from "./format";
 import { allTags } from "./tags";
 import { Filters, passes, Row, useFilter, useView, ViewSwitch } from "./Filters";
 
@@ -106,6 +106,7 @@ export function Review({ state, bookmark, ban, drop }: Props) {
             return (
               row && (
                 <Row key={m.titleId} t={row} note={m.note} tags={m.tags.filter((x) => !hasTag([REVIEW], x))}>
+                  <Langs t={row} addon={state.addon} wait={600} />
                   <Choices name={row.name} pick={(p) => choose(m, p)} small />
                 </Row>
               )
@@ -195,26 +196,7 @@ function Card({ t, mark, addon, right, swipe }: { t: Title; mark: Bookmark; addo
   const [x, setX] = useState(0);
   const [held, setHeld] = useState(false);
   const from = useRef<{ x: number; y: number; id: number } | null>(null);
-  // Languages matter most for a child. Each check is one call to filmai.in, so it runs by itself only when Settings says so;
-  // otherwise a tap asks. Either way the answer is kept on the phone (cache.ts), so a film is asked about once.
-  const [langs, setLangs] = useState<string[] | null>(() => peek<string[]>(langsKey(t.id), LANGS_TTL) ?? null);
-  const [asked, setAsked] = useState(() => autoLangs());
   const [posterOk, setPosterOk] = useState(true);
-  useEffect(() => {
-    if (!addon || t.kind !== "movie" || !asked || langs) return;
-    let on = true;
-    const wait = setTimeout(() => {
-      loadLangs(addon, t.id).then(
-        (l) => on && setLangs(l),
-        () => on && setAsked(false),
-      );
-    }, 300); // a short wait skips cards that are swiped past
-    return () => {
-      on = false;
-      clearTimeout(wait);
-    };
-  }, [addon, t.id, t.kind, asked, langs]);
-
   const end = (commit: boolean) => {
     from.current = null;
     setHeld(false);
@@ -250,19 +232,7 @@ function Card({ t, mark, addon, right, swipe }: { t: Title; mark: Bookmark; addo
       <h1>{t.name}</h1>
       <p className="k-meta">{[t.kind === "series" ? "Series" : null, t.year, minutesText(t), t.rating ? `IMDb ${t.rating.toFixed(1)}` : null, t.genres].filter(Boolean).join(" · ")}</p>
       {mark.note && <p className="k-why">{mark.note}</p>}
-      {t.kind === "movie" && addon && (
-        <p className={langs && !langs.includes("lt") ? "k-langs k-nolt" : "k-langs"}>
-          {langs ? (
-            langs.length ? langs.map(langName).join(", ") : "No files listed"
-          ) : asked ? (
-            "Checking languages…"
-          ) : (
-            <button onPointerDown={(e) => e.stopPropagation()} onClick={() => setAsked(true)}>
-              Show languages
-            </button>
-          )}
-        </p>
-      )}
+      <Langs t={t} addon={addon} />
       <p className="k-plot">{t.plot}</p>
       <a href={`#/t/${t.id}`} draggable={false}>
         All versions and details

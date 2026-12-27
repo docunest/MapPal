@@ -55,7 +55,13 @@ export async function loadStreams(addon: string, titleId: string, s?: number | n
 /** A film's languages, for the review cards. One call per film, then kept on the phone for 12 hours. */
 export const langsKey = (titleId: string) => `l:${titleId}`;
 export const LANGS_TTL = 12 * HOUR;
-export const loadLangs = (addon: string, titleId: string) => cached(langsKey(titleId), LANGS_TTL, async () => [...new Set((await loadStreams(addon, titleId)).map((s) => s.lang))]);
+/** A series is judged by its first episode (details are cached, so that's one extra call). */
+export const loadLangs = (addon: string, t: Title) =>
+  cached(langsKey(t.id), LANGS_TTL, async () => {
+    if (t.kind === "movie") return [...new Set((await loadStreams(addon, t.id)).map((s) => s.lang))];
+    const first = (await loadDetail(addon, t)).episodes[0];
+    return first ? [...new Set((await loadStreams(addon, t.id, first.s, first.e)).map((s) => s.lang))] : [];
+  });
 
 /** filmai.in's own search: also knows original titles. The same words within an hour come from the phone. */
 export const searchAddon = (addon: string, q: string, kind?: string): Promise<Title[]> => cached(`a:${kind ?? ""}:${q.toLowerCase()}`, HOUR, () => fetchSearch(addon, q, kind));

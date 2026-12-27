@@ -28,7 +28,8 @@ Alive: `/api/kino/health` (public: counts only).
   Filled by assistants (`filmai_set_minutes`, or `minutes` on `filmai_bookmark` items) and by the phone from filmai.in's runtime
   when a film is opened (`/api/kino/minutes`).
 - **Phone cache** (`ui/cache.ts`, localStorage, 400 answers): details 7 days, languages 12 h, searches 1 h, a title 6 h.
-  Languages on review cards load on tap unless Settings turns on the automatic check.
+  Languages (cards and list rows; a series by its first episode) load on tap unless Settings turns on the automatic check;
+  then only rows on screen ask.
 - **Sync:** `updatedAt`, last write wins. The phone keeps a copy and queues changes while offline (`ui/client.ts`).
 - **Same settings:** `domain/logic.ts` `pickVersion`: last language, then voice, then quality, else the preferences.
 - Opening a file counts toward the account's daily limit, so nothing opens before Play is pressed. Listing is free.
