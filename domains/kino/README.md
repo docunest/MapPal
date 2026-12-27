@@ -18,14 +18,15 @@ Alive: `/api/kino/health` (public: counts only).
 - **Index:** `kino_title`, about 41,000 rows, loaded once from a dump (`filmai_import`). The phone adds new titles once a day;
   the add-on's lists reach back about 5,000 films, so a complete rebuild needs a new dump from a home computer.
 - **Names left by assistants** (`wishes`): the phone finds them with filmai.in's search, which knows original titles.
-- **Review:** bookmarks tagged `to review` are suggestions. They stay out of My films and show as swipe cards at `#/review`
-  (keep, "not for us", ban forever, watched, undo). **Banned** = `kino_bookmark.banned` (always also `removed`); assistants can't bookmark those.
-  **Dropped** ("not for us") = `kino_bookmark.dropped` (always also `removed`): `filmai_library` lists them, search and find mark them,
-  and `filmai_bookmark` won't add them again tagged `to review`. A plain bookmark the owner asks for still works.
-- **Lists:** `kid alone`, `family`, `Me` (`domain/logic.ts` `LISTS`) are tags shown first in My films and on a title. A review
-  card keeps to the lists the suggestion came with, else to the ones last chosen on that phone; "Keep to" changes them.
+- **Review:** bookmarks tagged `to review` are suggestions. They stay out of My films and show at `#/review` as swipe cards or
+  a list, with the same six choices: **Dad / Kid / Family** keep it to that list (tags `Me`, `kid alone`, `family`; hold for a
+  **super like**, tag `super like`, shown first and starred), **Skip** (back of the pile for this visit), **Not here**
+  (`kino_bookmark.dropped`, always also `removed`: `filmai_library` lists them, search and find mark them, `filmai_bookmark` won't
+  add them again tagged `to review`) and **Ban** (`kino_bookmark.banned`, always also `removed`; assistants can't bookmark those).
+  Swipe right keeps to the suggestion's own list or the last one used; swipe left is Not here. Undo takes back the last ones.
 - **Length filter** (My films, Review): films or series, and minutes (`kino_title.minutes`: the film, or one episode).
-  Filled by assistants (`filmai_set_minutes`) and by the phone from filmai.in's runtime when a film is opened (`/api/kino/minutes`).
+  Filled by assistants (`filmai_set_minutes`, or `minutes` on `filmai_bookmark` items) and by the phone from filmai.in's runtime
+  when a film is opened (`/api/kino/minutes`).
 - **Phone cache** (`ui/cache.ts`, localStorage, 400 answers): details 7 days, languages 12 h, searches 1 h, a title 6 h.
   Languages on review cards load on tap unless Settings turns on the automatic check.
 - **Sync:** `updatedAt`, last write wins. The phone keeps a copy and queues changes while offline (`ui/client.ts`).

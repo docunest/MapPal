@@ -64,14 +64,17 @@ export const fitsLength = (minutes: number | null | undefined, id: LengthId | nu
 
 /** The owner's main lists: who the film is for. They are plain tags, shown first everywhere. */
 export const LISTS = [
-  { tag: "kid alone", label: "Kid alone" },
+  { tag: "Me", label: "Dad" },
+  { tag: "kid alone", label: "Kid" },
   { tag: "family", label: "Family" },
-  { tag: "Me", label: "Me" },
 ] as const;
+/** A super like (long press on a list button): shown first and starred. */
+export const SUPER = "super like";
 export const listsOf = (tags: string[]) => LISTS.filter((l) => hasTag(tags, l.tag)).map((l) => l.tag as string);
 
-/** Keeping a suggestion: off the review pile, onto the chosen lists (other tags stay). */
-export const keepTo = (tags: string[], lists: string[]) => cleanTags([...withoutReview(tags), ...lists]);
+/** Keeping a suggestion: off the review pile and onto the one chosen list (a list the suggestion came with is replaced; other tags stay). */
+export const keepTo = (tags: string[], list: string | null, superLike = false) =>
+  cleanTags([...withoutReview(tags).filter((t) => !list || !LISTS.some((l) => hasTag([l.tag], t))), ...(list ? [list] : []), ...(superLike ? [SUPER] : [])]);
 
 const QUALITY = ["sd", "hd", "fhd", "4k"];
 const rank = (q: string | null | undefined) => QUALITY.indexOf(String(q ?? "").toLowerCase());

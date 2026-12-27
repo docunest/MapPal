@@ -1,9 +1,10 @@
 "use client";
-// Suggestions one by one: swipe right to keep, left for "not for us" (dropped: assistants don't suggest it again),
-// or ban forever / mark as watched. The last ones can be undone.
+// Suggestions one by one (cards) or all at once (list), with the same six choices in both:
+// positive Dad / Kid / Family keep it to that list (hold the button for a super like); negative Skip (later), Not here
+// (dropped: assistants don't suggest it again), Ban (never again). Swipe right keeps to the last list used, left is Not here.
 import { useEffect, useMemo, useRef, useState } from "react";
 import { hasTag, keepTo, LISTS, listsOf, REVIEW } from "../domain/logic";
-import type { Bookmark, Title, Watch } from "../domain/types";
+import type { Bookmark, Title } from "../domain/types";
 import { langsKey, LANGS_TTL, loadLangs } from "./addon";
 import { autoLangs, keepLists, peek, setKeepLists } from "./cache";
 import type { State } from "./client";
@@ -11,25 +12,29 @@ import { langName, minutesText } from "./format";
 import { allTags } from "./tags";
 import { Filters, passes, Row, useFilter, useView, ViewSwitch } from "./Filters";
 
-type Choice = "keep" | "drop" | "ban" | "seen";
-const LABEL: Record<Choice, string> = { keep: "Kept", drop: "Not for us", ban: "Banned forever", seen: "Watched" };
+type Choice = { kind: "keep"; list: string; superLike: boolean } | { kind: "skip" | "drop" | "ban" };
 const FAR = 90; // px a card must travel to count
+const HOLD = 550; // ms a list button is held for a super like
+const listLabel = (tag: string) => LISTS.find((l) => l.tag === tag)?.label ?? tag;
+const said = (p: Choice) => (p.kind === "keep" ? `${p.superLike ? "Super liked" : "Kept"} for ${listLabel(p.list)}` : { skip: "Skipped", drop: "Not here", ban: "Banned" }[p.kind]);
 
 interface Props {
   state: State;
   bookmark: (t: Title, patch: Partial<Bookmark> | null) => void;
   ban: (t: Title) => void;
   drop: (t: Title) => void;
-  watched: (t: Title, w: Omit<Watch, "updatedAt" | "titleId">, removed?: boolean) => void;
 }
 
-const seenRow = (t: Title, done: boolean): Omit<Watch, "updatedAt" | "titleId"> => ({ key: t.id, season: null, episode: null, pos: 0, dur: 0, done, lang: null, voice: null, quality: null });
-
-export function Review({ state, bookmark, ban, drop, watched }: Props) {
+export function Review({ state, bookmark, ban, drop }: Props) {
   const titles = useMemo(() => new Map(state.titles.map((t) => [t.id, t])), [state.titles]);
-  const waiting = useMemo(() => state.bookmarks.filter((b) => hasTag(b.tags, REVIEW) && titles.has(b.titleId)), [state.bookmarks, titles]);
+  const [skipped, setSkipped] = useState<string[]>([]);
+  const waiting = useMemo(() => {
+    const all = state.bookmarks.filter((b) => hasTag(b.tags, REVIEW) && titles.has(b.titleId));
+    // Skipped ones go to the back of the pile (for this visit only).
+    return [...all.filter((b) => !skipped.includes(b.titleId)), ...skipped.map((id) => all.find((b) => b.titleId === id)).filter((b): b is Bookmark => Boolean(b))];
+  }, [state.bookmarks, titles, skipped]);
   const [tag, setTag] = useState<string | null>(null);
-  const [past, setPast] = useState<{ t: Title; mark: Bookmark; choice: Choice; before: Watch | null }[]>([]);
+  const [past, setPast] = useState<{ t: Title; mark: Bookmark; pick: Choice }[]>([]);
   const tags = allTags(waiting).filter(([x]) => x.toLowerCase() !== REVIEW);
   const shown = tag && tags.some(([x]) => x === tag) ? tag : null;
   const [filter, setFilter] = useFilter();
@@ -40,40 +45,26 @@ export function Review({ state, bookmark, ban, drop, watched }: Props) {
   const t = mark && titles.get(mark.titleId);
   const next = list[1] && titles.get(list[1].titleId);
   const last = past.at(-1);
-  // Which lists a kept card goes to: the ones the suggestion came with, else the last choice (remembered on the phone).
-  const [usual, setUsual] = useState<string[]>(keepLists);
-  const [picked, setPicked] = useState<{ id: string; lists: string[] } | null>(null);
   const [view, setView] = useView("review");
-  const listOf = (m: Bookmark) => (listsOf(m.tags).length ? listsOf(m.tags) : usual);
-  const lists = view === "list" ? usual : picked && picked.id === mark?.titleId ? picked.lists : mark ? listOf(mark) : usual;
-  // In the list, "Keep to" sets the lists for rows that came without one.
-  const toggle = (tag: string) => {
-    const now = lists.includes(tag) ? lists.filter((x) => x !== tag) : [...lists, tag];
-    if (view === "list") {
-      setUsual(now);
-      setKeepLists(now);
-    } else if (mark) setPicked({ id: mark.titleId, lists: now });
-  };
+  // A swipe right keeps to the list the suggestion came with, else to the last list used on this phone.
+  const [usual, setUsual] = useState<string>(() => keepLists()[0] ?? LISTS[2].tag);
+  const swipeList = (m: Bookmark) => listsOf(m.tags)[0] ?? usual;
 
-  const choose = (choice: Choice, m: Bookmark | undefined = mark, keep: string[] = lists) => {
+  const choose = (m: Bookmark | undefined, pick: Choice) => {
     const t = m && titles.get(m.titleId);
     if (!m || !t) return;
-    const mark = m;
-    const lists = keep;
-    setPast([...past, { t, mark, choice, before: state.watch.find((w) => w.key === t.id) ?? null }].slice(-50));
-    if (choice === "ban") return ban(t);
-    if (choice === "drop") return drop(t);
-    if (choice === "seen" && t.kind === "movie") watched(t, seenRow(t, true));
-    if (choice === "keep") {
-      setUsual(lists);
-      setKeepLists(lists);
-    }
-    bookmark(t, { tags: keepTo(mark.tags, choice === "keep" ? lists : []) });
+    setPast([...past, { t, mark: m, pick }].slice(-50));
+    if (pick.kind === "skip") return setSkipped([...skipped.filter((id) => id !== m.titleId), m.titleId]);
+    if (pick.kind === "ban") return ban(t);
+    if (pick.kind !== "keep") return drop(t);
+    setUsual(pick.list);
+    setKeepLists([pick.list]);
+    bookmark(t, { tags: keepTo(m.tags, pick.list, pick.superLike) });
   };
   const undo = () => {
     if (!last) return;
     setPast(past.slice(0, -1));
-    if (last.choice === "seen" && last.t.kind === "movie") watched(last.t, last.before ?? seenRow(last.t, false), !last.before);
+    if (last.pick.kind === "skip") return setSkipped(skipped.filter((id) => id !== last.t.id));
     bookmark(last.t, { ...last.mark });
   };
 
@@ -87,7 +78,7 @@ export function Review({ state, bookmark, ban, drop, watched }: Props) {
           {last && (
             <>
               <span>
-                {LABEL[last.choice]}: {last.t.name}
+                {said(last.pick)}: {last.t.name}
               </span>
               <button onClick={undo}>Undo</button>
             </>
@@ -109,60 +100,22 @@ export function Review({ state, bookmark, ban, drop, watched }: Props) {
       <Filters f={filter} set={setFilter} unknown={unknown} />
       <ViewSwitch v={view} set={setView} grid="Cards" />
       {view === "list" && list.length > 0 ? (
-        <>
-          <div className="k-lists" role="group" aria-label="Keep to these lists">
-            <span>Keep to</span>
-            {LISTS.map((l) => (
-              <button key={l.tag} aria-pressed={lists.includes(l.tag)} onClick={() => toggle(l.tag)}>
-                {l.label}
-              </button>
-            ))}
-          </div>
-          <ul className="k-lines">
-            {list.map((m) => {
-              const row = titles.get(m.titleId);
-              const to = listOf(m);
-              return (
-                row && (
-                  <Row key={m.titleId} t={row} note={m.note} tags={m.tags.filter((x) => !hasTag([REVIEW], x))}>
-                    <button className="k-keep" onClick={() => choose("keep", m, to)} aria-label={`Keep ${row.name}`}>
-                      Keep
-                    </button>
-                    <button onClick={() => choose("drop", m)} aria-label={`Not for us: ${row.name}`}>
-                      Not for us
-                    </button>
-                    <button onClick={() => choose("ban", m)} aria-label={`Ban ${row.name}`}>
-                      Ban
-                    </button>
-                  </Row>
-                )
-              );
-            })}
-          </ul>
-        </>
+        <ul className="k-lines">
+          {list.map((m) => {
+            const row = titles.get(m.titleId);
+            return (
+              row && (
+                <Row key={m.titleId} t={row} note={m.note} tags={m.tags.filter((x) => !hasTag([REVIEW], x))}>
+                  <Choices name={row.name} pick={(p) => choose(m, p)} small />
+                </Row>
+              )
+            );
+          })}
+        </ul>
       ) : mark && t ? (
         <>
-          <Card key={t.id} t={t} mark={mark} addon={state.addon} choose={choose} />
-          <div className="k-lists" role="group" aria-label="Keep to these lists">
-            <span>Keep to</span>
-            {LISTS.map((l) => (
-              <button key={l.tag} aria-pressed={lists.includes(l.tag)} onClick={() => toggle(l.tag)}>
-                {l.label}
-              </button>
-            ))}
-          </div>
-          <div className="k-choices">
-            <button onClick={() => choose("drop")} title="Not suggested again, but you can still find and save it">
-              Not for us
-            </button>
-            <button onClick={() => choose("ban")} title="Never suggested and never saved again (undo in Settings)">
-              Ban forever
-            </button>
-            {t.kind === "movie" && <button onClick={() => choose("seen")}>Watched</button>}
-            <button className="k-keep" onClick={() => choose("keep")}>
-              {lists.length ? `Keep · ${lists.map((x) => LISTS.find((l) => l.tag === x)?.label ?? x).join(", ")}` : "Keep"}
-            </button>
-          </div>
+          <Card key={t.id} t={t} mark={mark} addon={state.addon} right={listLabel(swipeList(mark))} swipe={(keep) => choose(mark, keep ? { kind: "keep", list: swipeList(mark), superLike: false } : { kind: "drop" })} />
+          <Choices name={t.name} pick={(p) => choose(mark, p)} />
           {/* The next poster is loaded ahead, so cards follow each other without a wait. */}
           {next?.poster && <link rel="preload" as="image" href={next.poster} />}
         </>
@@ -173,7 +126,72 @@ export function Review({ state, bookmark, ban, drop, watched }: Props) {
   );
 }
 
-function Card({ t, mark, addon, choose }: { t: Title; mark: Bookmark; addon: string | null; choose: (c: Choice) => void }) {
+/** The same six choices on a card and on a list row. Tap a list to keep; hold it for a super like. */
+function Choices({ name, pick, small }: { name: string; pick: (p: Choice) => void; small?: boolean }) {
+  return (
+    <div className={small ? "k-choices k-choices-small" : "k-choices"}>
+      <div className="k-choice-row" role="group" aria-label="Keep for">
+        {LISTS.map((l) => (
+          <HoldButton key={l.tag} label={l.label} name={name} tap={() => pick({ kind: "keep", list: l.tag, superLike: false })} hold={() => pick({ kind: "keep", list: l.tag, superLike: true })} />
+        ))}
+      </div>
+      {!small && <p className="k-hint k-hold-hint">Hold Dad, Kid or Family for a ★ super like.</p>}
+      <div className="k-choice-row" role="group" aria-label="Not now">
+        <button onClick={() => pick({ kind: "skip" })} aria-label={`Skip ${name} for now`} title="Back of the pile, decide later">
+          Skip
+        </button>
+        <button onClick={() => pick({ kind: "drop" })} aria-label={`Not here: ${name}`} title="Not suggested again; you can still find and save it">
+          Not here
+        </button>
+        <button onClick={() => pick({ kind: "ban" })} aria-label={`Ban ${name}`} title="Never suggested or saved again (undo in Settings)">
+          Ban
+        </button>
+      </div>
+    </div>
+  );
+}
+
+/** Tap = keep; hold = super like (the button fills while held, the phone buzzes when it counts). */
+function HoldButton({ label, name, tap, hold }: { label: string; name: string; tap: () => void; hold: () => void }) {
+  const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const done = useRef(false);
+  const [held, setHeld] = useState(false);
+  const stop = () => {
+    if (timer.current) clearTimeout(timer.current);
+    timer.current = null;
+    setHeld(false);
+  };
+  return (
+    <button
+      className={held ? "k-keep k-holding" : "k-keep"}
+      style={{ ["--hold" as string]: `${HOLD}ms` }}
+      aria-label={`${label}: keep ${name} (hold for a super like)`}
+      onContextMenu={(e) => e.preventDefault()}
+      onPointerDown={(e) => {
+        e.stopPropagation();
+        done.current = false;
+        setHeld(true);
+        timer.current = setTimeout(() => {
+          done.current = true;
+          stop();
+          navigator.vibrate?.(30);
+          hold();
+        }, HOLD);
+      }}
+      onPointerUp={stop}
+      onPointerLeave={stop}
+      onPointerCancel={stop}
+      onClick={() => {
+        if (done.current) return void (done.current = false);
+        tap();
+      }}
+    >
+      {label}
+    </button>
+  );
+}
+
+function Card({ t, mark, addon, right, swipe }: { t: Title; mark: Bookmark; addon: string | null; right: string; swipe: (keep: boolean) => void }) {
   const [x, setX] = useState(0);
   const [held, setHeld] = useState(false);
   const from = useRef<{ x: number; y: number; id: number } | null>(null);
@@ -200,7 +218,7 @@ function Card({ t, mark, addon, choose }: { t: Title; mark: Bookmark; addon: str
   const end = (commit: boolean) => {
     from.current = null;
     setHeld(false);
-    if (commit && Math.abs(x) > FAR) choose(x > 0 ? "keep" : "drop");
+    if (commit && Math.abs(x) > FAR) swipe(x > 0);
     else setX(0);
   };
   return (
@@ -227,7 +245,7 @@ function Card({ t, mark, addon, choose }: { t: Title; mark: Bookmark; addon: str
       <div className="k-swipe-poster">
         {/* eslint-disable-next-line @next/next/no-img-element -- remote posters, no paid image optimizing */}
         {t.poster && posterOk ? <img src={t.poster} alt="" draggable={false} onError={() => setPosterOk(false)} /> : <span className="k-noposter">{t.name}</span>}
-        {Math.abs(x) > 24 && <strong className={x > 0 ? "k-yes" : "k-no"}>{x > 0 ? "Keep" : "Not for us"}</strong>}
+        {Math.abs(x) > 24 && <strong className={x > 0 ? "k-yes" : "k-no"}>{x > 0 ? right : "Not here"}</strong>}
       </div>
       <h1>{t.name}</h1>
       <p className="k-meta">{[t.kind === "series" ? "Series" : null, t.year, minutesText(t), t.rating ? `IMDb ${t.rating.toFixed(1)}` : null, t.genres].filter(Boolean).join(" · ")}</p>

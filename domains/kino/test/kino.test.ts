@@ -91,11 +91,12 @@ test("keeping a suggestion takes only the review tag off", () => {
   assert.deepEqual(withoutReview(["To Review", "kid 4-7", "western"]), ["kid 4-7", "western"]);
 });
 
-test("lists: keeping a suggestion moves it off the review pile onto the chosen lists", () => {
-  assert.deepEqual(keepTo(["to review", "family movie"], ["kid alone", "family"]), ["family movie", "kid alone", "family"]);
-  assert.deepEqual(keepTo(["To Review", "me"], ["Me"]), ["me"]);
-  assert.deepEqual(listsOf(["to review", "FAMILY", "dogs", "me"]), ["family", "Me"]);
-  assert.deepEqual(keepTo(["to review"], []), []);
+test("lists: keeping a suggestion moves it off the review pile onto the one chosen list", () => {
+  assert.deepEqual(keepTo(["to review", "family movie", "family"], "kid alone"), ["family movie", "kid alone"]);
+  assert.deepEqual(keepTo(["To Review", "me"], "Me"), ["Me"]);
+  assert.deepEqual(keepTo(["to review", "dogs"], "family", true), ["dogs", "family", "super like"]);
+  assert.deepEqual(listsOf(["to review", "FAMILY", "dogs", "me"]), ["Me", "family"]);
+  assert.deepEqual(keepTo(["to review"], null), []);
 });
 
 test("lengths: filmai.in runtime text and the length filter", () => {

@@ -37,14 +37,14 @@ No places pull, usage percentage or cost log is needed for any of this.
   own language ("kids", "Friday", "with Mum"). Capital letters don't matter.
 - `mode`: `add` (default, keeps the tags already there), `set_tags`, `remove_tags`, `delete` (removes the
   bookmark). Use `delete` only for titles the user named or clearly described.
-- **Suggestions the user hasn't picked one by one** get the tag `to review`. Kino shows them as swipe cards (keep, not for us,
-  ban forever, watched) and takes the tag off when kept. Send them to Kino, "Review suggestions".
+- **Suggestions the user hasn't picked one by one** get the tag `to review`. Kino shows them as cards or a list (Dad / Kid /
+  Family, hold for a super like; Skip, Not here, Ban) and takes the tag off when kept. Send them to Kino, "Review suggestions".
 - **Banned titles** are listed by `filmai_library`. Never suggest them; the tool refuses to bookmark them. Only the user can lift
   a ban, in Kino.
 - **Dropped titles** ("Not for us" in Review) are listed by `filmai_library` too. Don't suggest them again; the tool won't
   re-add them tagged `to review`. Bookmark one only if the user names it.
 - **Lists** are three tags shown first everywhere: `kid alone` (the kid watches by themselves), `family` (watch together),
-  `Me` (the owner's adult list). Give a suggestion the list it is meant for (with `to review`): Kino then keeps it there
+  `Me` (the owner's adult list; "Dad" in Kino). `super like` marks favourites. Give a suggestion the list it is meant for (with `to review`): Kino then keeps it there
   when swiped right; the owner can change it on the card.
 - **Lengths:** Kino filters by film length, or by one episode for a series. `filmai_library` shows `length ?` where it's
   unknown: fill those with `filmai_set_minutes` from what you know (typical episode for a series), also for every title you

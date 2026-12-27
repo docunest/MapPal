@@ -1,6 +1,6 @@
 "use client";
 import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
-import { hasTag, REVIEW } from "../domain/logic";
+import { hasTag, REVIEW, SUPER } from "../domain/logic";
 import type { Bookmark, Title, Watch } from "../domain/types";
 import { pullNew, searchAddon, settleWishes } from "./addon";
 import { cached, HOUR } from "./cache";
@@ -183,7 +183,7 @@ export function App() {
         <div hidden={tab !== "search"}>
           <Search state={state} active={tab === "search" && !titleId} />
         </div>
-        {tab === "review" && <Review state={state} bookmark={bookmark} ban={ban} drop={drop} watched={watched} />}
+        {tab === "review" && <Review state={state} bookmark={bookmark} ban={ban} drop={drop} />}
         {tab === "settings" && <Settings state={state} unban={(t) => bookmark(t, null)} reload={load} setPrefs={(prefs) => change((s) => ({ ...s, prefs }))} />}
       </div>
       {titleId && <TitleView key={`title-${titleId}`} id={titleId} state={state} bookmark={bookmark} ban={ban} watched={watched} play={setPlay} />}
@@ -232,7 +232,8 @@ function Home({ state, reload }: { state: State; reload: () => Promise<void> }) 
   const [filter, setFilter] = useFilter();
   const [view, setView] = useView("home");
   const byTag = shown ? mine.filter((b) => hasTag(b.tags, shown)) : mine;
-  const marks = byTag.filter((b) => passes(titles.get(b.titleId), filter));
+  // Super likes first.
+  const marks = byTag.filter((b) => passes(titles.get(b.titleId), filter)).sort((a, b) => Number(hasTag(b.tags, SUPER)) - Number(hasTag(a.tags, SUPER)));
   const unknown = byTag.filter((b) => !titles.get(b.titleId)?.minutes).length;
   const doneFilms = state.watch.filter((w) => w.done && w.season === null);
   const seen = new Set(doneFilms.map((w) => w.titleId));
@@ -291,7 +292,12 @@ function Home({ state, reload }: { state: State; reload: () => Promise<void> }) 
             <div className="k-grid">
               {marks.map((b) => {
                 const t = titles.get(b.titleId);
-                return t ? <Poster key={b.titleId} t={t} sub={b.note || undefined}>{seen.has(b.titleId) && <em>Watched</em>}</Poster> : null;
+                return t ? (
+                  <Poster key={b.titleId} t={t} sub={b.note || undefined}>
+                    {hasTag(b.tags, SUPER) && <i className="k-star">★</i>}
+                    {seen.has(b.titleId) && <em>Watched</em>}
+                  </Poster>
+                ) : null;
               })}
             </div>
           )}

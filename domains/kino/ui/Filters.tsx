@@ -1,7 +1,7 @@
 "use client";
 // Films or series, and how long (a film, or one episode of a series). Titles without a known length drop out once a length is picked.
 import { useState } from "react";
-import { fitsLength, LENGTHS, type LengthId } from "../domain/logic";
+import { fitsLength, LENGTHS, SUPER, type LengthId } from "../domain/logic";
 import type { Kind, Title } from "../domain/types";
 import { minutesText } from "./format";
 
@@ -85,14 +85,17 @@ export function Row({ t, note, tags, children }: { t: Title; note?: string; tags
           {t.poster && <img src={t.poster} alt="" loading="lazy" onError={(e) => (e.currentTarget.style.display = "none")} />}
         </span>
         <span className="k-line-text">
-          <b>{t.name}</b>
+          <b>
+            {tags?.some((x) => x.toLowerCase() === SUPER) && <span className="k-star-inline">★ </span>}
+            {t.name}
+          </b>
           {t.originalName && t.originalName !== t.name && <small>{t.originalName}</small>}
           <small>{[t.kind === "series" ? "Series" : "Film", t.year, minutesText(t), t.rating ? `IMDb ${t.rating.toFixed(1)}` : null].filter(Boolean).join(" · ")}</small>
           {tags && tags.length > 0 && <small className="k-line-tags">{tags.join(" · ")}</small>}
           {note && <small className="k-line-note">{note}</small>}
         </span>
       </a>
-      {children && <span className="k-line-act">{children}</span>}
+      {children && <div className="k-line-act">{children}</div>}
     </li>
   );
 }
