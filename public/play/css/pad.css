@@ -64,3 +64,10 @@ h2 { font-size: 15px; text-transform: uppercase; letter-spacing: .08em; color: #
 #settings .opts button.on { background: #7c5cff; font-weight: 700; }
 #settings .close { width: 100%; margin-top: 16px; font-size: 18px; font-weight: 700; padding: 14px; border-radius: 14px; border: 0; background: #30a46c; color: #fff; }
 .hapt { position: fixed; left: -100px; top: -100px; opacity: 0; }
+/* iPhone held sideways with rotation lock / portrait: the pad is drawn turned 90°. */
+body.rot #pad { inset: auto; left: 0; top: 0; width: 100vh; height: 100vw; transform: translateX(100vw) rotate(90deg); transform-origin: 0 0; }
+html, body { overscroll-behavior: none; -webkit-text-size-adjust: 100%; }
+#choices button small { display: block; font-size: 13px; font-weight: 500; opacity: .8; }
+#choices button.on { outline: 3px solid #fff; }
+#choices button.cancel { background: #2b2742; }
+#choices { overflow-y: auto; }
