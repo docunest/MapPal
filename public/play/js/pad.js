@@ -8,7 +8,7 @@
   var state = { b: {}, x: 0, y: 0, tilt: 0, px: 0.5, py: 0.5, aim: null };
   var lastSent = "", motionOk = false, needsMotionPermission = typeof DeviceOrientationEvent !== "undefined" && typeof DeviceOrientationEvent.requestPermission === "function";
   // ---------- settings (per phone) ----------
-  var DEF = { lefty: false, size: 1, steer: 45, autogas: false, wandRange: 50, smooth: 0.35, buzz: true };
+  var DEF = { turn: "cw", lefty: false, size: 1, steer: 45, autogas: false, wandRange: 50, smooth: 0.35, buzz: true };
   var set = Object.assign({}, DEF); try { Object.assign(set, JSON.parse(localStorage.getItem("play:set") || "{}")); } catch (e) { /* ignore */ }
   function saveSet() { localStorage.setItem("play:set", JSON.stringify(set)); }
   var isIOS = /iPhone|iPad|iPod/.test(navigator.userAgent) || (/Macintosh/.test(navigator.userAgent) && navigator.maxTouchPoints > 1);
@@ -26,7 +26,7 @@
   // ---------- setup screen ----------
   $("name").value = me.name;
   $("name").addEventListener("input", function () { me.name = $("name").value.trim(); localStorage.setItem("play:name", me.name); });
-  $("ver").textContent = "Pad v3 · " + me.kind;
+  $("ver").textContent = "Pad v3.1 · " + me.kind;
 
   function renderScreens(devices) {
     var screens = devices.filter(function (d) { return d.role === "screen" || d.role === "host"; });
@@ -168,8 +168,9 @@
 
   function build() {
     cleanup.forEach(function (f) { f(); }); cleanup = [];
-    rotated = layout !== "wand" && innerHeight > innerWidth && !$("pad").classList.contains("hidden");
+    rotated = layout !== "wand" && document.documentElement.clientHeight > document.documentElement.clientWidth && !$("pad").classList.contains("hidden");
     document.body.classList.toggle("rot", rotated);
+    document.body.classList.toggle("ccw", set.turn === "ccw");
     // A fresh element drops every touch listener of the previous layout.
     var fresh = area.cloneNode(false); area.parentNode.replaceChild(fresh, area); area = fresh;
     state.b = {}; state.x = state.y = 0; state.aim = null;
@@ -195,7 +196,10 @@
   // (iPhone in portrait: the whole pad is turned 90°, see .rot in pad.css).
   var rotated = false;
   function P(x, y) {
-    if (rotated) return { x: y - area.offsetLeft, y: (innerWidth - x) - area.offsetTop };
+    // Layout-viewport size (not innerWidth: that shrinks when iOS zooms in).
+    var vw = document.documentElement.clientWidth, vh = document.documentElement.clientHeight;
+    if (rotated && set.turn === "ccw") return { x: (vh - y) - area.offsetLeft, y: x - area.offsetTop };
+    if (rotated) return { x: y - area.offsetLeft, y: (vw - x) - area.offsetTop };
     var r = area.getBoundingClientRect(); return { x: x - r.left, y: y - r.top };
   }
   function box(d) { var l = 0, t = 0, e = d; while (e && e !== area) { l += e.offsetLeft; t += e.offsetTop; e = e.offsetParent; } return { left: l, top: t, width: d.offsetWidth, height: d.offsetHeight, right: l + d.offsetWidth, bottom: t + d.offsetHeight }; }
@@ -503,6 +507,7 @@
 
   // ---------- settings ----------
   var ROWS = [
+    ["turn", "Sideways pad", "upright phone (rotation lock on): which way to hold", [["cw", "↺ top to the left"], ["ccw", "↻ top to the right"]]],
     ["lefty", "Left-handed", "mirror the controls", [[false, "Off"], [true, "On"]]],
     ["size", "Button size", "", [[0.85, "S"], [1, "M"], [1.2, "L"], [1.4, "XL"]]],
     ["steer", "Steering", "tilt needed for a full turn", [[25, "Sharp"], [45, "Normal"], [65, "Gentle"]]],
@@ -525,7 +530,7 @@
       row.appendChild(opts); box.appendChild(row);
     });
     var hint = document.createElement("p"); hint.className = "muted small";
-    hint.innerHTML = "Tilt drifts? Hold the phone how you like and tap ⟲. Wand: point at the middle of the screen, then ⟲.<br>✎ moves and resizes buttons for each controller.";
+    hint.innerHTML = "Screen keeps turning? Swipe down Control Center and turn on 🔒 Portrait Orientation Lock: the pad then stays sideways, held either way (set above).<br>Tilt drifts? Hold the phone how you like and tap ⟲. Wand: point at the middle of the screen, then ⟲.<br>✎ moves and resizes buttons for each controller.";
     box.appendChild(hint);
     var close = document.createElement("button"); close.className = "close"; close.textContent = "Done";
     close.onclick = function () { box.classList.add("hidden"); build(); };
@@ -543,6 +548,11 @@
     lastTouchEnd = now;
   }, { passive: false });
   document.addEventListener("dblclick", function (e) { e.preventDefault(); }, { passive: false });
+
+  // If iOS zoomed anyway (accessibility can override), snap back to 1× on the next turn/resize.
+  function unzoom() { var m = document.querySelector('meta[name="viewport"]'); if (!m) return; var c = m.content; m.content = c.replace("maximum-scale=1", "maximum-scale=1.0"); setTimeout(function () { m.content = c; }, 30); }
+  addEventListener("orientationchange", unzoom);
+  if (window.visualViewport) visualViewport.addEventListener("resize", function () { if (visualViewport.scale > 1.01) unzoom(); });
 
   // ---------- QR join (also with no internet) ----------
   var scanning = null;

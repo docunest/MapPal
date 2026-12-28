@@ -66,6 +66,10 @@ h2 { font-size: 15px; text-transform: uppercase; letter-spacing: .08em; color: #
 .hapt { position: fixed; left: -100px; top: -100px; opacity: 0; }
 /* iPhone held sideways with rotation lock / portrait: the pad is drawn turned 90°. */
 body.rot #pad { inset: auto; left: 0; top: 0; width: 100vh; height: 100vw; transform: translateX(100vw) rotate(90deg); transform-origin: 0 0; }
+body.rot.ccw #pad { transform: translateY(100vh) rotate(-90deg); }
+/* The turned pad is wider than the phone: clip it, or iOS zooms the page out to fit it. */
+html, body { position: fixed; inset: 0; width: 100%; height: 100%; overflow: hidden; }
+body { contain: paint; }
 html, body { overscroll-behavior: none; -webkit-text-size-adjust: 100%; }
 #choices button small { display: block; font-size: 13px; font-weight: 500; opacity: .8; }
 #choices button.on { outline: 3px solid #fff; }
