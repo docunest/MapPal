@@ -32,6 +32,9 @@ self.addEventListener("fetch", (e) => {
   if (req.method !== "GET") return;
   const url = new URL(req.url);
   if (url.origin !== self.location.origin) return;
+  // The Play console has its own offline cache (/play/sw.js) and no login: never answer its pages
+  // with the MapPal shell (that showed the login page on a slow or missing connection).
+  if (url.pathname === "/play" || url.pathname.startsWith("/play/") || url.pathname.startsWith("/api/play/")) return;
 
   if (url.pathname.startsWith("/_next/static/") || /^\/(icon-\d+\.png|apple-touch-icon\.png|manifest\.webmanifest|favicon\.ico)$/.test(url.pathname)) {
     e.respondWith(
