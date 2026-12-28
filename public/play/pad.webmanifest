@@ -1,0 +1,11 @@
+{
+  "name": "Play",
+  "short_name": "Play",
+  "start_url": "/play/pad.html",
+  "scope": "/play/",
+  "display": "fullscreen",
+  "orientation": "landscape",
+  "background_color": "#14121f",
+  "theme_color": "#14121f",
+  "icons": [{ "src": "/play/icon-192.png", "sizes": "192x192", "type": "image/png" }, { "src": "/play/icon-512.png", "sizes": "512x512", "type": "image/png" }]
+}

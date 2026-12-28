@@ -179,5 +179,9 @@ export const MIGRATIONS: ReadonlyArray<{ name: string; sql: string }> = [
   {
     "name": "20261228120000_kino_kid_fit",
     "sql": "-- How good a title is for the family's 6-year-old (1-5) and why: an assistant's judgement (AI), shown as such.\nALTER TABLE \"kino_title\" ADD COLUMN \"kid_fit\" INTEGER;\nALTER TABLE \"kino_title\" ADD COLUMN \"kid_note\" TEXT NOT NULL DEFAULT '';\n"
+  },
+  {
+    "name": "20261228150000_play",
+    "sql": "-- Play (domains/play): device discovery and the WebRTC handshake mailbox for the family game console.\nCREATE TABLE \"play_device\" (\n    \"id\" TEXT NOT NULL,\n    \"name\" TEXT NOT NULL,\n    \"kind\" TEXT NOT NULL,\n    \"role\" TEXT NOT NULL,\n    \"room\" TEXT,\n    \"power\" TEXT NOT NULL,\n    \"info\" JSONB NOT NULL,\n    \"last_seen\" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,\n    CONSTRAINT \"play_device_pkey\" PRIMARY KEY (\"id\")\n);\nCREATE INDEX \"play_device_last_seen_idx\" ON \"play_device\"(\"last_seen\");\n\nCREATE TABLE \"play_signal\" (\n    \"id\" SERIAL NOT NULL,\n    \"from_id\" TEXT NOT NULL,\n    \"to_id\" TEXT NOT NULL,\n    \"type\" TEXT NOT NULL,\n    \"data\" JSONB NOT NULL,\n    \"created_at\" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,\n    CONSTRAINT \"play_signal_pkey\" PRIMARY KEY (\"id\")\n);\nCREATE INDEX \"play_signal_to_id_id_idx\" ON \"play_signal\"(\"to_id\", \"id\");\n\n-- Hard rule: RLS on, no policies. The public Supabase API cannot read them; the server role bypasses RLS.\nALTER TABLE \"play_device\" ENABLE ROW LEVEL SECURITY;\nALTER TABLE \"play_signal\" ENABLE ROW LEVEL SECURITY;\n"
   }
 ];

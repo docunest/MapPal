@@ -92,6 +92,12 @@ stores audio + transcript on the phone. It sends only the speech parts to
 `/api/dictaphone/transcribe` (own device token, Whisper large-v3 on Groq's free tier, Lithuanian).
 No tables: see `domains/dictaphone/README.md`.
 
+## G8 — Play, family game console (owner-approved 2026-12-28)
+Phones are controllers (buttons, tilt wheel, magic wand, slingshot), the Mac / Freestyle / kid
+tablet is the screen; the cloud only finds devices, play runs over WebRTC on the local Wi-Fi, and a
+Mac can run the game and stream it to the Freestyle. `/play`, `domains/play` (`play_*` tables),
+games in `public/play`. See `docs/PLAY.md`.
+
 ## Region and languages
 Spain and Portugal first. Local sources matter more than English ones:
 Spanish, Portuguese, Catalan, Galician and Basque Wikipedias, OSM tags with

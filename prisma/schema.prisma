@@ -1379,3 +1379,33 @@ model PonasVideoConfig {
 
   @@map("ponas_video_config")
 }
+
+// Play — family game console (domains/play, docs/PLAY.md). Only device discovery and the WebRTC
+// handshake live here; the games themselves run between the devices on the local Wi-Fi.
+// A screen, pad or host that is open on some device (heartbeat every ~10 s).
+model PlayDevice {
+  id       String   @id
+  name     String
+  kind     String
+  role     String
+  room     String?
+  power    String
+  info     Json
+  lastSeen DateTime @default(now()) @map("last_seen")
+
+  @@index([lastSeen])
+  @@map("play_device")
+}
+
+// Handshake mailbox: offers/answers/hello between two devices, read once then deleted (kept ≤ 10 min).
+model PlaySignal {
+  id        Int      @id @default(autoincrement())
+  fromId    String   @map("from_id")
+  toId      String   @map("to_id")
+  type      String
+  data      Json
+  createdAt DateTime @default(now()) @map("created_at")
+
+  @@index([toId, id])
+  @@map("play_signal")
+}

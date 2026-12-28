@@ -1,0 +1,41 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="theme-color" content="#14121f">
+<link rel="manifest" href="pad.webmanifest">
+<link rel="apple-touch-icon" href="icon-192.png">
+<title>Play pad</title>
+<link rel="stylesheet" href="css/pad.css">
+</head>
+<body>
+<div id="setup" class="page">
+  <h1>🎮 Play</h1>
+  <label class="field">Your name <input id="name" maxlength="20" autocomplete="off" placeholder="e.g. Lukas"></label>
+  <h2>Screens online</h2>
+  <div id="screens" class="list"><p class="muted">Looking…</p></div>
+  <p class="muted small">Open <b>/play</b> on the Mac, Freestyle or tablet and choose “This is the screen”. Both on the same Wi-Fi.</p>
+  <p class="muted small" id="ver"></p>
+</div>
+<div id="pad" class="hidden">
+  <div id="bar">
+    <span id="who"></span>
+    <span id="status"></span>
+    <button id="btnLayout" title="Change controls">⇄</button>
+    <button id="btnCenter" title="Re-center tilt" class="hidden">⟲</button>
+    <button id="btnMotion" class="hidden">Allow motion</button>
+    <button id="btnMenu" title="Menu">☰</button>
+    <button id="btnLeave" title="Leave">✕</button>
+  </div>
+  <div id="area"></div>
+  <div id="choices" class="hidden"></div>
+  <div id="rotate" class="hidden">↻ Turn the phone</div>
+</div>
+<script src="js/net.js"></script>
+<script src="js/pad.js"></script>
+</body>
+</html>

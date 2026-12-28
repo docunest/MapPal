@@ -49,7 +49,11 @@ export default auth((req) => {
   // Family position for the kid tablet's mock GPS (lib/position.ts): own token, checked by the route.
   const isPosition = req.nextUrl.pathname === "/api/position";
 
-  if (isAuthApi || isAdminApi || isMagicLogin || isHealth || isDockApi || isCamper || isPosition ||isCarPage || isGrocery || isReading || isPonas || isDictaphone || isKino || isAgentMcp || isLoginPage) return NextResponse.next();
+  // Play console (domains/play, public/play): static pages and games plus the lobby/handshake API;
+  // trusted devices on the family Wi-Fi, no token (it must also run in the Ponas and Reelbox apps).
+  const isPlay = req.nextUrl.pathname === "/play" || req.nextUrl.pathname.startsWith("/play/") || req.nextUrl.pathname.startsWith("/api/play/");
+
+  if (isPlay || isAuthApi || isAdminApi || isMagicLogin || isHealth || isDockApi || isCamper || isPosition ||isCarPage || isGrocery || isReading || isPonas || isDictaphone || isKino || isAgentMcp || isLoginPage) return NextResponse.next();
 
   if (!isLoggedIn) {
     const loginUrl = new URL("/login", req.nextUrl.origin);
