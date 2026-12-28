@@ -44,3 +44,23 @@ h2 { font-size: 15px; text-transform: uppercase; letter-spacing: .08em; color: #
 #choices { position: absolute; left: 0; right: 0; bottom: 0; top: 42px; background: rgba(20,18,31,.96); padding: 14px; display: grid; gap: 10px; align-content: center; z-index: 5; }
 #choices p { margin: 0 0 6px; color: #d6d0f5; font-size: 16px; text-align: center; }
 #choices button { font-size: 19px; padding: 14px; border-radius: 14px; border: 0; background: #7c5cff; color: #fff; font-weight: 700; }
+.scan { width: 100%; margin-top: 16px; font-size: 19px; font-weight: 700; padding: 16px; border-radius: 14px; border: 0; background: #2f8f83; color: #fff; }
+#scanBox { margin-top: 12px; text-align: center; }
+#scanBox video { width: 100%; max-height: 50vh; border-radius: 14px; background: #000; object-fit: cover; }
+#scanBox button { margin-top: 6px; font-size: 16px; padding: 10px 18px; border-radius: 12px; border: 0; background: #2b2742; color: #fff; }
+#area.editing { outline: 2px dashed #f5a524; outline-offset: -4px; }
+#area.editing > * { pointer-events: none; }
+#area.editing [data-k] { outline: 2px dashed #ffffff55; outline-offset: 3px; }
+#area.editing [data-k].sel { outline: 3px solid #f5a524; }
+#editbar { position: absolute; left: 50%; top: 46px; transform: translateX(-50%); z-index: 6; display: flex; gap: 6px; align-items: center; background: #1d1a2cee; padding: 6px 8px; border-radius: 14px; font-size: 13px; color: #f5a524; }
+#editbar button { background: #2f2a48; color: #fff; border: 0; border-radius: 10px; min-width: 42px; height: 38px; font-size: 18px; padding: 0 10px; }
+#editbar #edDone { background: #30a46c; font-size: 15px; font-weight: 700; }
+#editbar #edReset { font-size: 14px; }
+#settings { position: fixed; inset: 0; z-index: 8; background: #14121f; }
+#settings .row { display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 12px 0; border-bottom: 1px solid #2b2742; }
+#settings .row span small { display: block; color: #8c86ad; font-size: 12px; }
+#settings .opts { display: flex; gap: 6px; flex-wrap: wrap; justify-content: flex-end; }
+#settings .opts button { background: #2b2742; color: #fff; border: 0; border-radius: 10px; padding: 9px 12px; font-size: 15px; }
+#settings .opts button.on { background: #7c5cff; font-weight: 700; }
+#settings .close { width: 100%; margin-top: 16px; font-size: 18px; font-weight: 700; padding: 14px; border-radius: 14px; border: 0; background: #30a46c; color: #fff; }
+.hapt { position: fixed; left: -100px; top: -100px; opacity: 0; }

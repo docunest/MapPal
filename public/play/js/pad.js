@@ -7,12 +7,26 @@
   var layout = "classic", allowed = LAYOUTS.slice(), labels = {};
   var state = { b: {}, x: 0, y: 0, tilt: 0, px: 0.5, py: 0.5, aim: null };
   var lastSent = "", motionOk = false, needsMotionPermission = typeof DeviceOrientationEvent !== "undefined" && typeof DeviceOrientationEvent.requestPermission === "function";
-  var vibrate = function (ms) { try { navigator.vibrate && navigator.vibrate(ms); } catch (e) { /* iPhone: no vibration API */ } };
+  // ---------- settings (per phone) ----------
+  var DEF = { lefty: false, size: 1, steer: 45, autogas: false, wandRange: 50, smooth: 0.35, buzz: true };
+  var set = Object.assign({}, DEF); try { Object.assign(set, JSON.parse(localStorage.getItem("play:set") || "{}")); } catch (e) { /* ignore */ }
+  function saveSet() { localStorage.setItem("play:set", JSON.stringify(set)); }
+  var isIOS = /iPhone|iPad|iPod/.test(navigator.userAgent) || (/Macintosh/.test(navigator.userAgent) && navigator.maxTouchPoints > 1);
+  var hapt = null;
+  // iPhones have no vibration API; tapping a hidden iOS "switch" gives a light haptic tick (iOS 18+).
+  function iosTick() {
+    if (!hapt) { hapt = document.createElement("label"); hapt.className = "hapt"; hapt.innerHTML = '<input type="checkbox" switch>'; document.body.appendChild(hapt); }
+    try { hapt.click(); } catch (e) { /* ignore */ }
+  }
+  var vibrate = function (ms) {
+    if (!set.buzz) return;
+    try { if (navigator.vibrate) navigator.vibrate(ms); else if (isIOS) iosTick(); } catch (e) { /* ignore */ }
+  };
 
   // ---------- setup screen ----------
   $("name").value = me.name;
   $("name").addEventListener("input", function () { me.name = $("name").value.trim(); localStorage.setItem("play:name", me.name); });
-  $("ver").textContent = "Pad v1 · " + me.kind;
+  $("ver").textContent = "Pad v2 · " + me.kind;
 
   function renderScreens(devices) {
     var screens = devices.filter(function (d) { return d.role === "screen" || d.role === "host"; });
@@ -39,31 +53,40 @@
   mail = new PlayNet.Mailbox(me.id);
   mail.on("offer", function (from, data) {
     if (from !== screenId) return;
-    link = PlayNet.answer(mail, from, data);
-    link.channel.then(function (ch) {
+    // Our year-long certificate: the screen remembers its fingerprint, which later lets us pair with no internet.
+    PlayNet.cert().then(function (cert) { if (from === screenId) useLink(PlayNet.answer(mail, from, data, null, cert), true); });
+  });
+  function useLink(l, online) {
+    if (link && link !== l && link.pc) try { link.pc.close(); } catch (e) { /* ignore */ }
+    link = l; link.online = online;
+    l.channel.then(function (ch) {
+      if (link !== l) return;
       channel = ch;
       ch.onopen = onOpen; if (ch.readyState === "open") onOpen();
       ch.onmessage = function (e) { onMessage(JSON.parse(e.data)); };
-      ch.onclose = function () { setStatus("disconnected"); channel = null; setTimeout(function () { if (screenId) connect(screenId); }, 1500); };
+      ch.onclose = function () {
+        if (link !== l) return;
+        setStatus("disconnected"); channel = null;
+        if (online) setTimeout(function () { if (screenId && link === l) connect(screenId); }, 1500);
+        else { setStatus("disconnected — scan the QR again"); setTimeout(function () { if (link === l) leave(); }, 2500); }
+      };
     });
-    link.pc.onconnectionstatechange = function () { setStatus(link.pc.connectionState); if (link.pc.connectionState === "failed") setStatus("could not link — same Wi-Fi?"); };
-  });
+    l.pc.onconnectionstatechange = function () { if (link !== l) return; setStatus(l.pc.connectionState); if (l.pc.connectionState === "failed") setStatus("could not link — same Wi-Fi?"); };
+  }
   mail.on("bye", function (from) { if (from === screenId) leave(); });
   lobby.start(15000); mail.start(2500);
 
   function connect(id) {
     if (!me.name) { $("name").focus(); $("name").placeholder = "Type your name first"; return; }
     screenId = id; localStorage.setItem("play:lastScreen", id);
-    $("setup").classList.add("hidden"); $("pad").classList.remove("hidden");
-    $("who").textContent = me.name; setStatus("linking…");
     if (link && link.pc) try { link.pc.close(); } catch (e) { /* ignore */ }
     link = null; channel = null;
+    showPad("linking…");
     mail.hurry(20000);
-    mail.send(id, "hello", { name: me.name, kind: me.kind });
-    lobby.me.room = null; build();
+    mail.send(id, "hello", { name: me.name, kind: me.kind }).catch(function () { setStatus("no internet — scan the screen's QR"); });
   }
   function leave() {
-    if (screenId) mail.send(screenId, "bye", {});
+    if (screenId && lobby.online) mail.send(screenId, "bye", {}).catch(function () { /* offline */ });
     screenId = null; if (link) try { link.pc.close(); } catch (e) { /* ignore */ }
     link = null; channel = null;
     $("pad").classList.add("hidden"); $("setup").classList.remove("hidden"); lobby.beat();
@@ -95,6 +118,7 @@
 
   // ---------- sending input ----------
   function flush(force) {
+    if (editing) return;
     var msg = { t: "s", b: state.b, x: round(state.x), y: round(state.y), tilt: round(state.tilt), px: round(state.px), py: round(state.py), aim: state.aim };
     var s = JSON.stringify(msg);
     if (s !== lastSent || force) { send(msg); lastSent = s; }
@@ -102,11 +126,12 @@
   function round(v) { return Math.round(v * 100) / 100; }
   setInterval(function () { flush(true); }, 250);
   function press(k, on) {
+    if (editing) return;
     if (!!state.b[k] === on) return;
     if (on) { state.b[k] = 1; vibrate(12); send({ t: "e", k: "down", b: k }); } else delete state.b[k];
     flush();
   }
-  function event(k, data) { var m = { t: "e", k: k }; for (var p in data) m[p] = data[p]; send(m); vibrate(25); }
+  function event(k, data) { if (editing) return; var m = { t: "e", k: k }; for (var p in data) m[p] = data[p]; send(m); vibrate(25); }
 
   // ---------- layouts ----------
   var area = $("area");
@@ -127,6 +152,8 @@
     $("btnMotion").classList.toggle("hidden", !(gyro && needsMotionPermission && !motionOk));
     if (gyro) startMotion();
     ({ classic: classic, stick: stick, wheel: wheel, sling: sling, wand: wand })[layout]();
+    applyCustom();
+    if (editing) area.classList.add("editing");
     checkRotate(); flush(true);
     send({ t: "using", l: layout });
   }
@@ -164,22 +191,22 @@
   }
   function roundBtn(key, cx, cy, r, text, cls) {
     var d = el("btn " + (cls || key), { left: cx - r + "px", top: cy - r + "px", width: 2 * r + "px", height: 2 * r + "px" }, text + (labels[key] ? "<small>" + esc(labels[key]) + "</small>" : ""));
-    var rect = function () { return d.getBoundingClientRect(); };
-    return { key: key, el: d, hit: function (x, y) { var q = rect(); var dx = x - (q.left + q.width / 2), dy = y - (q.top + q.height / 2); return dx * dx + dy * dy < (r * 1.25) * (r * 1.25); } };
+    d.dataset.k = key;
+    return { key: key, el: d, hit: function (x, y) { var q = d.getBoundingClientRect(), rr = q.width / 2 * 1.25; var dx = x - (q.left + q.width / 2), dy = y - (q.top + q.height / 2); return dx * dx + dy * dy < rr * rr; } };
   }
   function abxy(cx, cy, s) {
     return [roundBtn("a", cx + s, cy, s * 0.62, "A"), roundBtn("b", cx, cy + s, s * 0.62, "B"), roundBtn("x", cx, cy - s, s * 0.62, "X"), roundBtn("y", cx - s, cy, s * 0.62, "Y")];
   }
   function dpad(cx, cy, r) {
-    var d = el("dpad", { left: cx - r + "px", top: cy - r + "px", width: 2 * r + "px", height: 2 * r + "px" });
+    var d = el("dpad", { left: cx - r + "px", top: cy - r + "px", width: 2 * r + "px", height: 2 * r + "px" }); d.dataset.k = "dpad";
     var arms = {};
     [["up", "33%", "0"], ["down", "33%", "66%"], ["left", "0", "33%"], ["right", "66%", "33%"]].forEach(function (a) { var i = document.createElement("i"); i.style.left = a[1]; i.style.top = a[2]; d.appendChild(i); arms[a[0]] = i; });
     var cur = {};
     return {
       key: "dpad", el: d,
       hit: function (x, y) {
-        var q = d.getBoundingClientRect(); var dx = x - (q.left + q.width / 2), dy = y - (q.top + q.height / 2);
-        if (dx * dx + dy * dy > r * r * 1.7 || dx * dx + dy * dy < 64) return false;
+        var q = d.getBoundingClientRect(), rr = q.width / 2; var dx = x - (q.left + q.width / 2), dy = y - (q.top + q.height / 2);
+        if (dx * dx + dy * dy > rr * rr * 1.7 || dx * dx + dy * dy < 64) return false;
         var ang = Math.atan2(dy, dx) * 180 / Math.PI;
         cur.right = cur.right || (ang > -67.5 && ang < 67.5); cur.down = cur.down || (ang > 22.5 && ang < 157.5);
         cur.left = cur.left || (ang > 112.5 || ang < -112.5); cur.up = cur.up || (ang < -22.5 && ang > -157.5);
@@ -196,7 +223,8 @@
     var w = W(), h = H(), s = Math.min(h * 0.2, w * 0.1);
     var dp = dpad(w * 0.2, h * 0.55, Math.min(h * 0.36, w * 0.17));
     // The dpad needs "set" on every touch change, not only on/off: wrap it.
-    var list = abxy(w * 0.8, h * 0.55, s).concat([roundBtn("start", w * 0.5, h * 0.82, 26, "▶", "y")]);
+    var list = abxy(w * 0.8, h * 0.55, s).concat([roundBtn("start", labels.select ? w * 0.56 : w * 0.5, h * 0.82, 26, "▶", "y")]);
+    if (labels.select) list.push(roundBtn("select", w * 0.44, h * 0.82, 22, "◂◂", "b"));
     var dpadWrap = { key: "dpad", el: dp.el, on: false, hit: dp.hit, set: dp.set };
     hitButtonsWithDpad(list, dpadWrap);
   }
@@ -251,8 +279,14 @@
     el("big-label", { top: h / 2 + r + 6 + "px" }, motionOk || !needsMotionPermission ? "tilt to steer · ⟲ re-centers" : "tap “Allow motion”");
     var brake = { key: "b", el: el("pedal brake", { left: "10px", top: "10px", width: w * 0.24 + "px", height: h - 20 + "px" }, "BRAKE") };
     var gas = { key: "a", el: el("pedal gas", { right: "10px", top: "10px", width: w * 0.24 + "px", height: h - 20 + "px" }, "GAS") };
-    [brake, gas].forEach(function (p) { p.hit = function (x, y) { var q = p.el.getBoundingClientRect(); return x >= q.left && x <= q.right && y >= q.top && y <= q.bottom; }; });
+    [brake, gas].forEach(function (p) { p.el.dataset.k = p.key; p.hit = function (x, y) { var q = p.el.getBoundingClientRect(); return x >= q.left && x <= q.right && y >= q.top && y <= q.bottom; }; });
     var extra = roundBtn("x", w / 2, h * 0.82, 24, "★");
+    if (set.autogas) {
+      // Auto gas: always driving; the brake pedal lifts the gas while held.
+      gas.el.innerHTML = "AUTO<br>GAS"; gas.set = function () { press("a", !state.b.b); };
+      brake.set = function (on) { press("b", on); press("a", !on); };
+      setTimeout(function () { press("a", true); }, 0);
+    }
     hitButtons([brake, gas, extra]);
   }
 
@@ -291,7 +325,7 @@
   function wand() {
     var w = W(), h = H();
     el("big-label", { top: "12px" }, "hold like a remote, point at the screen · flick to cast");
-    var cast = { key: "a", el: el("pedal gas", { left: "12px", right: "12px", bottom: "12px", height: Math.min(140, h * 0.35) + "px" }, "✨ CAST") };
+    var cast = { key: "a", el: el("pedal gas", { left: "12px", width: w - 24 + "px", top: h - 12 - Math.min(140, h * 0.35) + "px", height: Math.min(140, h * 0.35) + "px" }, "✨ CAST") }; cast.el.dataset.k = "a";
     cast.hit = function (x, y) { var q = cast.el.getBoundingClientRect(); return x >= q.left && x <= q.right && y >= q.top && y <= q.bottom; };
     cast.set = function (on) { press("a", on); if (on) event("cast", { px: state.px, py: state.py }); };
     hitButtons([cast, roundBtn("b", w - 50, 70, 26, "B")]);
@@ -320,7 +354,10 @@
         var ang = Math.atan2(sx, sy);
         if (neutral == null) neutral = ang;
         var d = ang - neutral; while (d > Math.PI) d -= 2 * Math.PI; while (d < -Math.PI) d += 2 * Math.PI;
-        state.tilt = Math.max(-1, Math.min(1, -d / (Math.PI / 4)));
+        var raw = -d / (set.steer * Math.PI / 180);
+        if (Math.abs(raw) < 0.04) raw = 0;
+        raw = Math.max(-1, Math.min(1, raw));
+        state.tilt = state.tilt + (raw - state.tilt) * (1 - set.smooth);
         if (wheelEl) wheelEl.style.transform = "rotate(" + state.tilt * 45 + "deg)";
         flush();
       }
@@ -334,11 +371,14 @@
     window.addEventListener("deviceorientation", function (e) {
       if (layout !== "wand" || e.alpha == null) return;
       motionOk = true;
-      var yaw = e.webkitCompassHeading != null ? -e.webkitCompassHeading : e.alpha;
+      // alpha (gyro-based, relative) is smoother than the compass heading.
+      var yaw = e.alpha;
       if (yaw0 == null) { yaw0 = yaw; pitch0 = e.beta; }
       var dy = yaw - yaw0; while (dy > 180) dy -= 360; while (dy < -180) dy += 360;
-      state.px = Math.max(0, Math.min(1, 0.5 - dy / 50));
-      state.py = Math.max(0, Math.min(1, 0.5 - (e.beta - pitch0) / 35));
+      var rx = Math.max(0, Math.min(1, 0.5 - dy / set.wandRange));
+      var ry = Math.max(0, Math.min(1, 0.5 - (e.beta - pitch0) / (set.wandRange * 0.7)));
+      var k = 1 - set.smooth;
+      state.px += (rx - state.px) * k; state.py += (ry - state.py) * k;
       if (dot) { dot.style.left = state.px * W() + "px"; dot.style.top = state.py * H() + "px"; }
       flush();
     });
@@ -364,6 +404,158 @@
   document.addEventListener("visibilitychange", function () { if (!document.hidden && screenId) keepAwake(); });
   document.addEventListener("touchend", keepAwake, { once: true });
 
-  window.PlayPad = { get state() { return state; }, get layout() { return layout; }, get open() { return !!(channel && channel.readyState === "open"); } };
+  // ---------- your own button layout ----------
+  // Saved per controller layout on this phone: { key: { x, y (centre, 0..1), s (size) } }.
+  var editing = false, selected = null, drag = null;
+  function custom() { try { return JSON.parse(localStorage.getItem("play:lay:" + layout) || "{}"); } catch (e) { return {}; } }
+  function saveCustom(c) { localStorage.setItem("play:lay:" + layout, JSON.stringify(c)); }
+  function applyCustom() {
+    var w = W(), h = H(), c = custom();
+    Array.prototype.forEach.call(area.children, function (d) {
+      var bw = d.offsetWidth, bh = d.offsetHeight; if (!bw) return;
+      var cx = (d.offsetLeft + bw / 2) / w, cy = (d.offsetTop + bh / 2) / h, k = d.dataset.k, sv = k && c[k];
+      if (set.lefty) cx = 1 - cx;
+      var sc = k ? set.size * (sv && sv.s ? sv.s : 1) : 1;
+      if (sv) { cx = sv.x; cy = sv.y; }
+      if (k) { d.dataset.bw = bw; d.dataset.bh = bh; d.dataset.s = sc; }
+      if (!set.lefty && !sv && sc === 1) return;
+      place(d, cx * w, cy * h, bw * sc, bh * sc);
+    });
+  }
+  function place(d, cx, cy, w, h) {
+    d.style.right = "auto"; d.style.bottom = "auto";
+    d.style.width = w + "px"; d.style.height = h + "px"; d.style.left = cx - w / 2 + "px"; d.style.top = cy - h / 2 + "px";
+    if (d.classList.contains("btn")) d.style.fontSize = Math.round(26 * w / (+d.dataset.bw || w)) + "px";
+  }
+  function editables() { return Array.prototype.slice.call(area.querySelectorAll("[data-k]")); }
+  function at(x, y) {
+    var hit = null; editables().forEach(function (d) { var q = d.getBoundingClientRect(); if (x >= q.left - 8 && x <= q.right + 8 && y >= q.top - 8 && y <= q.bottom + 8) hit = d; });
+    return hit;
+  }
+  function select(d) { editables().forEach(function (e) { e.classList.toggle("sel", e === d); }); selected = d; $("editMsg").textContent = d ? "Drag it · − / + size" : "Drag a button · tap to pick"; }
+  function storeEl(d) {
+    var c = custom(), w = W(), h = H(), base = +d.dataset.bw || d.offsetWidth;
+    c[d.dataset.k] = { x: Math.round((d.offsetLeft + d.offsetWidth / 2) / w * 1000) / 1000, y: Math.round((d.offsetTop + d.offsetHeight / 2) / h * 1000) / 1000, s: Math.round(d.offsetWidth / base / set.size * 100) / 100 };
+    saveCustom(c);
+  }
+  function startEdit() {
+    state.b = {}; flush(true); editing = true; build();
+    $("editbar").classList.remove("hidden"); select(null);
+  }
+  function endEdit() { editing = false; selected = null; $("editbar").classList.add("hidden"); area.classList.remove("editing"); build(); }
+  function resize(f) {
+    if (!selected) return;
+    var d = selected, base = +d.dataset.bw || d.offsetWidth, bh = +d.dataset.bh || d.offsetHeight;
+    var s = Math.max(0.6, Math.min(2.2, d.offsetWidth / base * f));
+    place(d, d.offsetLeft + d.offsetWidth / 2, d.offsetTop + d.offsetHeight / 2, base * s, bh * s); storeEl(d);
+  }
+  $("btnEdit").onclick = function () { if (editing) endEdit(); else startEdit(); };
+  $("edDone").onclick = endEdit;
+  $("edReset").onclick = function () { localStorage.removeItem("play:lay:" + layout); build(); select(null); };
+  $("edBigger").onclick = function () { resize(1.15); };
+  $("edSmaller").onclick = function () { resize(1 / 1.15); };
+  // The pad area is replaced on every build, so listen on #pad and check the target.
+  $("pad").addEventListener("pointerdown", function (e) {
+    if (!editing || !area.contains(e.target) && e.target !== area) return;
+    var d = at(e.clientX, e.clientY); select(d); if (!d) return;
+    drag = { d: d, ox: e.clientX - d.offsetLeft, oy: e.clientY - d.offsetTop }; e.preventDefault();
+  });
+  window.addEventListener("pointermove", function (e) {
+    if (!drag) return; var d = drag.d;
+    var x = Math.max(-d.offsetWidth / 3, Math.min(W() - d.offsetWidth * 2 / 3, e.clientX - drag.ox)), y = Math.max(-d.offsetHeight / 3, Math.min(H() - d.offsetHeight * 2 / 3, e.clientY - drag.oy));
+    d.style.left = x + "px"; d.style.top = y + "px"; d.style.right = "auto"; d.style.bottom = "auto";
+  });
+  window.addEventListener("pointerup", function () { if (drag) { storeEl(drag.d); drag = null; } });
+
+  // ---------- settings ----------
+  var ROWS = [
+    ["lefty", "Left-handed", "mirror the controls", [[false, "Off"], [true, "On"]]],
+    ["size", "Button size", "", [[0.85, "S"], [1, "M"], [1.2, "L"], [1.4, "XL"]]],
+    ["steer", "Steering", "tilt needed for a full turn", [[25, "Sharp"], [45, "Normal"], [65, "Gentle"]]],
+    ["autogas", "Auto gas", "racing: always driving, brake to slow", [[false, "Off"], [true, "On"]]],
+    ["wandRange", "Wand speed", "how far you turn to cross the screen", [[75, "Slow"], [50, "Normal"], [30, "Fast"]]],
+    ["smooth", "Smoothing", "calmer tilt and pointer", [[0, "Off"], [0.35, "Some"], [0.6, "Lots"]]],
+    ["buzz", "Vibration", "", [[false, "Off"], [true, "On"]]],
+  ];
+  function openSettings() {
+    var box = $("settings"); box.innerHTML = "<h1>⚙ Controls</h1>";
+    ROWS.forEach(function (r) {
+      var row = document.createElement("div"); row.className = "row";
+      row.innerHTML = "<span>" + r[1] + (r[2] ? "<small>" + r[2] + "</small>" : "") + "</span>";
+      var opts = document.createElement("div"); opts.className = "opts";
+      r[3].forEach(function (o) {
+        var b = document.createElement("button"); b.textContent = o[1]; if (set[r[0]] === o[0]) b.className = "on";
+        b.onclick = function () { set[r[0]] = o[0]; saveSet(); openSettings(); if (r[0] === "buzz" && o[0]) vibrate(30); };
+        opts.appendChild(b);
+      });
+      row.appendChild(opts); box.appendChild(row);
+    });
+    var hint = document.createElement("p"); hint.className = "muted small";
+    hint.innerHTML = "Tilt drifts? Hold the phone how you like and tap ⟲. Wand: point at the middle of the screen, then ⟲.<br>✎ moves and resizes buttons for each controller.";
+    box.appendChild(hint);
+    var close = document.createElement("button"); close.className = "close"; close.textContent = "Done";
+    close.onclick = function () { box.classList.add("hidden"); build(); };
+    box.appendChild(close); box.classList.remove("hidden");
+  }
+  $("btnSet").onclick = openSettings;
+
+  // ---------- QR join (also with no internet) ----------
+  var scanning = null;
+  $("btnScan").onclick = startScan;
+  $("btnScanStop").onclick = stopScan;
+  function startScan() {
+    if (!me.name) { $("name").focus(); $("name").placeholder = "Type your name first"; return; }
+    if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) { $("scanMsg").textContent = "No camera here"; return; }
+    $("scanBox").classList.remove("hidden"); $("btnScan").classList.add("hidden");
+    navigator.mediaDevices.getUserMedia({ video: { facingMode: "environment" }, audio: false }).then(function (stream) {
+      var v = $("cam"); v.srcObject = stream; v.play();
+      // While the camera runs, the browser shows our real Wi-Fi address: keep it as a fallback route.
+      PlayNet.ownIps().then(function (ips) { ownIps = ips; });
+      var c = document.createElement("canvas"), cx = c.getContext("2d", { willReadFrequently: true });
+      scanning = { stream: stream, timer: setInterval(function () {
+        if (!v.videoWidth || !window.jsQR) return;
+        var w = Math.min(640, v.videoWidth), h = Math.round(v.videoHeight * w / v.videoWidth);
+        c.width = w; c.height = h; cx.drawImage(v, 0, 0, w, h);
+        var code = window.jsQR(cx.getImageData(0, 0, w, h).data, w, h, { inversionAttempts: "dontInvert" });
+        if (code && code.data) { var j = PlayNet.parseJoin(code.data); if (j) { vibrate(40); stopScan(); joinFrom(j); } else $("scanMsg").textContent = "That QR is not a Play screen"; }
+      }, 200) };
+    }).catch(function () { $("scanMsg").textContent = "Camera not allowed — allow it in Settings"; });
+  }
+  function stopScan() {
+    if (scanning) { clearInterval(scanning.timer); scanning.stream.getTracks().forEach(function (t) { t.stop(); }); scanning = null; }
+    $("scanBox").classList.add("hidden"); $("btnScan").classList.remove("hidden");
+  }
+  var ownIps = [];
+  /** j = { screen, name, fp, entries }: our own entry means we can connect with no server at all. */
+  function joinFrom(j) {
+    if (!me.name) { pendingJoin = j; $("name").focus(); $("name").placeholder = "Type your name, then tap Scan"; return; }
+    var mine = (j.entries || []).filter(function (e) { return e.i === me.id; })[0];
+    if (mine && j.fp) {
+      screenId = j.screen; localStorage.setItem("play:lastScreen", j.screen);
+      showPad("linking (no internet)…");
+      PlayNet.cert().then(function (cert) {
+        var l = PlayNet.joinFromQr(mine, j.fp, cert, ownIps);
+        useLink(l, false);
+        // If the direct way does not answer in 6 s and we're online, use the normal way.
+        setTimeout(function () { if (link === l && !(channel && channel.readyState === "open")) { if (lobby.online) connect(j.screen); else setStatus("no link — same Wi-Fi as the screen?"); } }, 6000);
+      });
+    } else if (lobby.online || navigator.onLine) connect(j.screen);
+    else { $("scanMsg").textContent = "First join this screen once with internet; then it works offline."; $("scanBox").classList.remove("hidden"); }
+  }
+  var pendingJoin = null;
+  $("name").addEventListener("change", function () { if (pendingJoin && me.name) { var j = pendingJoin; pendingJoin = null; joinFrom(j); } });
+  function showPad(status) {
+    $("setup").classList.add("hidden"); $("pad").classList.remove("hidden");
+    $("who").textContent = me.name; setStatus(status); build();
+  }
+  // Opened from the phone camera (the QR is a link): join straight away.
+  (function () {
+    var j = PlayNet.parseJoin(location.href);
+    if (!j) return;
+    history.replaceState(null, "", location.pathname);
+    setTimeout(function () { joinFrom(j); }, 50);
+  })();
+
+  window.PlayPad = { get settings() { return set; }, get editing() { return editing; }, get state() { return state; }, get layout() { return layout; }, get open() { return !!(channel && channel.readyState === "open"); } };
   if ("serviceWorker" in navigator) navigator.serviceWorker.register("sw.js").catch(function () { /* ignore */ });
 })();

@@ -107,6 +107,34 @@ Best on the Mac (or streamed from it); may be too slow on the tablet.
   `map-pal-mike-base.vercel.app/play` in the Freestyle's browser today.
 - Keyboard on the screen: P1 arrows + Z/X/C/V/Enter, P2 WASD + F/G/R/T; Esc/Back = pause/menu.
 
+## Version 2 (2026-12-28, second round)
+
+- **QR join:** every screen opens on an "Add a phone" QR (also the first menu card). Scanning it with
+  the phone camera opens the pad already pointed at that screen.
+- **No internet:** each device keeps one WebRTC certificate for a year (IndexedDB). After a phone
+  paired once online, the screen remembers its fingerprint and keeps one connection waiting for it;
+  the QR then carries that connection's address, port and a 16-char seed for the ICE username and
+  password (`#j=` part of the link). The pad's 📷 Scan builds the SDP from the QR and connects
+  straight to the screen, with no server (0.15 s in tests). Fallback route if `.local` names don't
+  resolve: while the camera runs the pad tries the screen's port on every address of its own subnet.
+  Up to 4 remembered phones per screen; the waiting connections refresh every 10 minutes.
+- **Pad:** ✎ drag and resize buttons per controller layout (saved on the phone); ⚙ left-handed
+  mirror, button size, steering sensitivity, auto gas, wand speed, smoothing, vibration. iPhone
+  haptic tick through the iOS switch-input trick (no vibration API there). Wand uses the gyro
+  `alpha`, not the compass.
+- **Tablet without a phone:** touch buttons over the game on touch screens (not Mac/PC), shaped per
+  game (D-pad + ABXY, pedals, drag-back slingshot on the picture, tap-to-cast wand, story choices as
+  buttons). They are one more pad, "Tablet", which takes a free player seat on first touch.
+- **10 own games:** + ⚽ Football (1 v 1 with robot keepers), 🚀 Star Patrol (co-op space shooter
+  with bosses), 🏍️ Light Trails (4 bikes, robots fill seats), 🎯 Petanca (boules), 🎣 Fishing
+  (wand casting and reeling).
+- **Retro:** a game library kept in the browser (IndexedDB), ⏯ Continue from where you left (state
+  saved on leaving), 💾/⏮ buttons and START+X / START+Y on the pad, a Select button on the pad, and
+  the emulator files are cached by the service worker so it works offline after the first load.
+  Tested with the free homebrew NES game LJ65 (runs, takes input, saves and continues).
+- Vendored: `vendor/qrcode.min.js` (qrcode-generator 2.0.4, MIT), `vendor/jsQR.min.js` (jsQR 1.4.0,
+  Apache-2.0).
+
 ## Health
 
 `GET /api/play/health` → `{ ok, version }`. The screen shows the version in a corner.

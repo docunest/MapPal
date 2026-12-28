@@ -8,9 +8,9 @@ const out = process.argv[2];
 if (!out) { console.error("usage: node scripts/play-to-ponas.mjs <ponas/games/konsole>"); process.exit(1); }
 const src = "public/play";
 // The retro emulator loads from a CDN, which the tablet blocks: left out there.
-const games = ["road-rush", "hop-hop", "mole-wars", "camper-quest", "wand-duel"];
-mkdirSync(join(out, "js"), { recursive: true }); mkdirSync(join(out, "games"), { recursive: true });
-for (const f of ["js/net.js", "js/console.js", ...games.map((g) => `games/${g}.js`)]) cpSync(join(src, f), join(out, f));
+const games = ["road-rush", "hop-hop", "mole-wars", "camper-quest", "wand-duel", "football", "star-patrol", "light-trails", "petanca", "fishing"];
+for (const d of ["js", "games", "vendor"]) mkdirSync(join(out, d), { recursive: true });
+for (const f of ["js/net.js", "js/console.js", "vendor/qrcode.min.js", ...games.map((g) => `games/${g}.js`)]) cpSync(join(src, f), join(out, f));
 let html = readFileSync(join(src, "screen.html"), "utf8");
 html = html.replace(/<div id="retro">[\s\S]*?<\/div><\/div>\n/, "")
   .replace(/<script src="games\/retro\.js"><\/script>\n/, "")
