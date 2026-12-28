@@ -1,6 +1,6 @@
 // Play console offline cache: pages, scripts and games load from the cache at once and refresh in
 // the background (network first, cache when offline). The lobby/handshake API is never cached.
-const CACHE = "play-v4", EMU = "play-emu-v1";
+const CACHE = "play-v5", EMU = "play-emu-v1";
 const FILES = ["index.html", "pad.html", "screen.html", "css/pad.css", "js/net.js", "js/pad.js", "js/console.js",
   "games/road-rush.js", "games/hop-hop.js", "games/mole-wars.js", "games/camper-quest.js", "games/wand-duel.js", "games/retro.js",
   "games/football.js", "games/star-patrol.js", "games/light-trails.js", "games/petanca.js", "games/fishing.js",
