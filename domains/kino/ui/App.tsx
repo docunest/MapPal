@@ -13,6 +13,7 @@ import { allTags, listsFirst } from "./tags";
 import { Filters, passes, Row, useFilter, useView, ViewSwitch } from "./Filters";
 import { IndexLangs, type Learn } from "./Langs";
 import { TitleView } from "./TitleView";
+import { Themes } from "./Themes";
 
 const onHash = (f: () => void) => {
   window.addEventListener("hashchange", f);
@@ -186,7 +187,7 @@ export function App() {
     );
 
   const titleId = /^\/t\/([ms]\d+)$/.exec(hash)?.[1];
-  const tab = hash === "/search" ? "search" : hash === "/settings" ? "settings" : hash === "/review" ? "review" : "home";
+  const tab = hash === "/search" ? "search" : hash === "/settings" ? "settings" : hash === "/review" ? "review" : hash === "/themes" ? "themes" : "home";
   return (
     <>
       {error && <p className="k-offline" role="status">{error} Showing what this phone saved.</p>}
@@ -195,12 +196,13 @@ export function App() {
         <div hidden={tab !== "search"}>
           <Search state={state} active={tab === "search" && !titleId} />
         </div>
+        {tab === "themes" && <Themes state={state} />}
         {tab === "review" && <Review state={state} bookmark={bookmark} ban={ban} drop={drop} learn={learn} />}
         {tab === "settings" && <Settings state={state} unban={(t) => bookmark(t, null)} reload={load} setPrefs={(prefs) => change((s) => ({ ...s, prefs }))} />}
       </div>
       {titleId && <TitleView key={`title-${titleId}`} id={titleId} state={state} bookmark={bookmark} ban={ban} watched={watched} play={setPlay} />}
       <nav className="k-tabs" aria-label="Sections">
-        {([["home", "/", "My films"], ["search", "/search", "Search"], ["settings", "/settings", "Settings"]] as const).map(([id, to, label]) => (
+        {([["home", "/", "My films"], ["themes", "/themes", "Themes"], ["search", "/search", "Search"], ["settings", "/settings", "Settings"]] as const).map(([id, to, label]) => (
           <a key={id} href={`#${to}`} aria-current={!titleId && (tab === id || (tab === "review" && id === "home")) ? "page" : undefined}>
             {label}
           </a>

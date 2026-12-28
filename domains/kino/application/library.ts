@@ -32,6 +32,7 @@ export function searchTitles(p: URLSearchParams) {
     minRating: n("rating"),
     minMinutes: n("minMin"),
     maxMinutes: n("maxMin"),
+    ids: p.get("ids")?.split(",").map((x) => x.trim()).filter((x) => /^[ms]\d+$/.test(x)).slice(0, 200),
     sort: sort === "rating" || sort === "year" ? sort : "new",
     offset: n("offset"),
     limit: n("limit"),

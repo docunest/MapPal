@@ -59,6 +59,7 @@ export interface Query {
   minRating?: number;
   minMinutes?: number;
   maxMinutes?: number;
+  ids?: string[]; // only these titles (e.g. the theme playlist)
   sort?: "new" | "rating" | "year";
   offset?: number;
   limit?: number;
@@ -68,6 +69,7 @@ export async function findTitles(q: Query): Promise<{ total: number; titles: Tit
   const words = searchKey(q.q ?? "").split(" ").filter(Boolean).slice(0, 8);
   const where: Prisma.KinoTitleWhereInput = {
     gone: false,
+    id: q.ids?.length ? { in: q.ids } : undefined,
     kind: q.kind,
     year: q.yearFrom || q.yearTo ? { gte: q.yearFrom, lte: q.yearTo } : undefined,
     rating: q.minRating ? { gte: q.minRating } : undefined,

@@ -27,3 +27,12 @@ test("filters: good for the 6-year-old (not judged yet drop out only while it's 
   assert.equal(passes(t({ kidFit: null }), { ...NO_FILTER, kid: 3 }), false);
   assert.equal(passes(t({ kidFit: null }), NO_FILTER), true);
 });
+
+test("themes: every title id is a Kino id, every level known, 3+ per theme unless marked missing", async () => {
+  const { THEMES, themeIds, LEVELS } = await import("../domain/themes");
+  for (const id of themeIds()) assert.match(id, /^[ms]\d+$/);
+  for (const g of THEMES) for (const t of g.themes) {
+    for (const [, l] of t.titles) assert.ok(l in LEVELS);
+    assert.ok(t.titles.length >= 3 || t.missing, t.name);
+  }
+});

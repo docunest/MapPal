@@ -1,0 +1,208 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Kid theme playlist</title>
+<meta name="claude:search" content="A catalogue of story themes for children aged 4 to 7, such as pirates, knights, witches, dragons, robots, myths and animals. Each theme lists three to five films or series, marked gentle, typical or classic, that open in the Kino film app. A storybook-style page with a sea and castle illustration and filters by group and intensity.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Baloo+2:wght@600;800&family=Nunito:wght@400;600;700&display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#fffaf0,#10222a);--ink:light-dark(#1c2a30,#eef4f2);--soft:light-dark(#5b6a70,#a9bcc0);--sea:#0b4a5a;--sun:#ffc93c;--coral:#ff6b5b;--card:light-dark(#ffffff,#183039);--line:light-dark(#eadfca,#25444f)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+html{scroll-padding-top:72px}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 Nunito,system-ui,sans-serif;overflow-x:clip}
+h1,h2,h3{font-family:"Baloo 2",Nunito,sans-serif;line-height:1.05;margin:0}
+.band{padding-block:clamp(28px,4vw,56px);padding-left:max(5vw,16px);padding-right:max(5vw,16px)}
+.wrap{max-width:1240px;margin:0 auto}
+header{background:var(--sea);color:#fff;padding-bottom:0}
+.hero{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.15fr);gap:24px;align-items:end}
+@media(max-width:760px){.hero{grid-template-columns:minmax(0,1fr)}}
+header h1{font-size:clamp(34px,5vw,52px);color:#fff}
+header p{max-width:60ch;color:#d9ecef;margin:12px 0 0}
+.keys{display:flex;flex-wrap:wrap;gap:8px;margin:18px 0 24px}
+.lv{display:inline-flex;align-items:center;gap:6px;font-weight:700;font-size:14px}
+.dot{width:12px;height:12px;border-radius:50%;flex:none}
+.G{background:#7ed6a1}.M{background:var(--sun)}.C{background:var(--coral)}
+svg.pic{width:100%;height:auto;display:block}
+nav{position:sticky;top:0;z-index:5;background:var(--bg);border-bottom:1px solid var(--line)}
+nav .wrap{display:flex;gap:8px;overflow-x:auto;padding:10px max(5vw,16px)}
+nav a,.chip{flex:none;min-height:44px;display:inline-flex;align-items:center;padding:0 14px;border-radius:22px;border:1px solid var(--line);color:var(--ink);text-decoration:none;font-weight:700;font-size:14px;background:var(--card)}
+nav a:focus-visible,.chip:focus-visible,input:focus-visible,a.t:focus-visible{outline:3px solid var(--sun);outline-offset:2px}
+.tools{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin-bottom:8px}
+.chip{cursor:pointer;font-family:inherit}
+.chip[aria-pressed=true]{background:var(--sea);color:#fff;border-color:var(--sea)}
+input{font:inherit;font-size:16px;min-height:44px;padding:0 14px;border-radius:22px;border:1px solid var(--line);background:var(--card);color:var(--ink);flex:1 1 220px}
+section.g{border-top:6px solid var(--gc)}
+section.g>.wrap>h2{font-size:clamp(28px,4vw,40px)}
+section.g>.wrap>p{color:var(--soft);margin:6px 0 20px;max-width:70ch}
+.grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,330px),1fr));gap:16px}
+.th{background:var(--card);border:1px solid var(--line);border-radius:16px;padding:16px 16px 12px}
+.th h3{font-size:22px;margin-bottom:4px}
+.th .why{color:var(--soft);font-size:14px;margin:0 0 10px}
+.th ul{list-style:none;margin:0;padding:0}
+.th li{border-top:1px solid var(--line)}
+a.t{display:flex;gap:10px;align-items:center;min-height:44px;padding:6px 2px;color:var(--ink);text-decoration:none}
+a.t:hover b{text-decoration:underline}
+a.t b{font-weight:700}
+a.t small{color:var(--soft);font-size:13px;display:block}
+.miss{font-size:13px;color:var(--soft);margin:8px 0 0}
+.none{color:var(--soft);padding:24px 0}
+footer{color:var(--soft);font-size:14px}
+</style>
+</head>
+<body>
+<header class="band">
+ <div class="wrap hero">
+  <div>
+   <h1>Kid theme playlist</h1>
+   <p>The story worlds other kids play in, for a 4–7 year old meeting them for the first time: pirates and knights, kind witches before scary ones, robots, myths from many countries, animals, and gentle first stories about loss and being different. Each theme links to 3–5 titles in Kino.</p>
+   <div class="keys">
+    <span class="lv"><span class="dot G"></span>Gentle start</span>
+    <span class="lv"><span class="dot M"></span>Typical</span>
+    <span class="lv"><span class="dot C"></span>Classic or stronger, watch together</span>
+   </div>
+  </div>
+  <svg class="pic" viewBox="0 0 640 300" role="img" aria-label="A pirate ship sails past a castle on a hill while a small dragon flies over the sea">
+   <defs>
+    <linearGradient id="sky" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#0b4a5a"/><stop offset="1" stop-color="#2f7f87"/></linearGradient>
+    <linearGradient id="sea" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#1d6b78"/><stop offset="1" stop-color="#0a3b47"/></linearGradient>
+   </defs>
+   <rect width="640" height="300" fill="url(#sky)"/>
+   <circle cx="540" cy="70" r="34" fill="#ffc93c"/>
+   <path d="M0 200 Q120 150 250 185 T470 175 L470 300 0 300Z" fill="#2a8c74" opacity=".55"/>
+   <path d="M380 210 Q470 120 640 160 L640 300 380 300Z" fill="#3e9b6a"/>
+   <g fill="#e9e1cf"><rect x="470" y="105" width="90" height="70"/><rect x="458" y="80" width="26" height="95"/><rect x="546" y="80" width="26" height="95"/></g>
+   <g fill="#c9bfa8"><rect x="546" y="80" width="10" height="95"/><rect x="470" y="105" width="20" height="70"/></g>
+   <path d="M458 80 L471 58 L484 80Z M546 80 L559 58 L572 80Z" fill="#ff6b5b"/>
+   <path d="M505 175 V150 a10 10 0 0 1 20 0 V175Z" fill="#5a4636"/>
+   <path d="M0 220 Q80 208 160 220 T320 220 T480 222 T640 218 V300 H0Z" fill="url(#sea)"/>
+   <ellipse cx="190" cy="262" rx="110" ry="8" fill="#06303a" opacity=".5"/>
+   <path d="M95 225 L285 225 L258 258 L122 258Z" fill="#7a4b2c"/>
+   <path d="M95 225 L285 225 L280 232 L100 232Z" fill="#a46a3f"/>
+   <rect x="186" y="95" width="6" height="132" fill="#4a2f1c"/>
+   <path d="M192 104 Q240 130 192 190Z" fill="#fff6e4"/><path d="M186 112 Q142 140 186 196Z" fill="#efe3c8"/>
+   <path d="M192 95 L222 102 L192 109Z" fill="#1c2a30"/>
+   <g fill="#ffc93c"><circle cx="140" cy="243" r="5"/><circle cx="170" cy="243" r="5"/><circle cx="200" cy="243" r="5"/><circle cx="230" cy="243" r="5"/></g>
+   <g transform="translate(360 95)"><path d="M0 20 Q20 0 46 14 Q60 20 70 12 Q66 28 48 30 Q24 36 0 20Z" fill="#7ed6a1"/><path d="M22 14 L34 -10 L44 12Z" fill="#5cbf86"/><circle cx="62" cy="16" r="2.4" fill="#1c2a30"/></g>
+   <path d="M0 270 Q60 262 120 270 T240 270 T360 272 T480 268 T640 272" stroke="#9fd3d6" stroke-width="2" fill="none" opacity=".5"/>
+  </svg>
+ </div>
+</header>
+<nav aria-label="Groups"><div class="wrap" id="nav"></div></nav>
+<main class="band" style="padding-bottom:0"><div class="wrap">
+ <div class="tools">
+  <input id="q" type="search" placeholder="Find a theme or title" aria-label="Find a theme or title">
+  <button class="chip" id="lv-G" aria-pressed="false" data-lv="G">Gentle only</button>
+  <button class="chip" id="lv-GM" aria-pressed="false" data-lv="GM">Gentle + typical</button>
+  <button class="chip" id="lv-all" aria-pressed="true" data-lv="GMC">All</button>
+ </div>
+</div></main>
+<div id="out"></div>
+<footer class="band"><div class="wrap">
+ <p>Links open the title in Kino on a phone that's signed in. Gentle, typical and classic are my judgement for a child who hasn't watched much TV; a title can sit under more than one theme. Not counted against a film: smoking and old-fashioned manners. Left out on purpose: religious stories and romance-led plots. Kept for later: the calendar and the order by age.</p>
+</div></footer>
+<script>
+{
+const K = "https://map-pal-mike-base.vercel.app/kino#/t/";
+// [name, kino id, year, level]
+const G = [
+ {id:"adventure", name:"Adventure figures", c:"#ff6b5b", intro:"The heroes kids play in the playground: pirates, knights, swordsmen, outlaws, explorers, cowboys, ninjas and vikings.", th:[
+  {n:"Pirates", w:"Ships, treasure maps, parrots and a captain everyone loves to beat.", t:[["TaleSpin","s35211",1990,"G"],["Peter Pan","m42257",1953,"M"],["Muppet Treasure Island","m11684",1996,"M"],["The Pirates! Band of Misfits","m20980",2012,"M"],["Treasure Island","m11681",1950,"C"]]},
+  {n:"Knights & castles", w:"Armour, dragons to befriend, and a kind young king.", t:[["Zog","m38231",2018,"G"],["Little Knight Trenk","m26777",2015,"G"],["The Sword in the Stone","m11268",1963,"M"],["The Court Jester","m52602",1955,"M"],["Ivanhoe","m52395",1952,"C"]]},
+  {n:"Musketeers & Zorro", w:"All for one: friendship, fencing and a masked hero.", t:[["The Three Musketeers (Mickey)","m3249",2004,"G"],["Dogtanian and the Three Muskehounds","m46758",2021,"G"],["The Three Musketeers","m11521",1993,"M"],["The Three Musketeers","m53410",1973,"C"],["Zorro","m26085",1975,"C"]]},
+  {n:"Robin Hood & outlaws", w:"Taking from the greedy, being fair, and the funny bandit.", t:[["Robin Hood (fox)","m11203",1973,"G"],["The Highway Rat","m49174",2017,"G"],["The Robber Hotzenplotz","m61453",2022,"M"],["The Adventures of Robin Hood","m12763",1938,"C"]]},
+  {n:"Explorers & treasure hunters", w:"Maps, lost cities and curious reporters.", t:[["DuckTales","s29434",1987,"G"],["The Adventures of Tintin (series)","s35390",1991,"M"],["Missing Link","m33118",2019,"M"],["Castle in the Sky","m26503",1986,"M"],["Tintin: The Secret of the Unicorn","m20294",2011,"C"]]},
+  {n:"Cowboys & Native Americans", w:"Horses, the prairie, and the people who lived there first.", t:[["Yakari","m41614",2020,"G"],["Lucky Luke: Go West","m21878",2007,"G"],["Spirit: Stallion of the Cimarron","m724",2002,"M"],["Fievel Goes West","m36580",1991,"M"],["The Treasure of Silver Lake (Winnetou)","m35584",1962,"C"]]},
+  {n:"Ninjas & kung fu", w:"Training, discipline and a lot of silly fighting.", t:[["Ninjago","s29579",2011,"G"],["Kung Fu Panda","m153",2008,"M"],["Teenage Mutant Ninja Turtles","s32589",1987,"M"],["TMNT: Mutant Mayhem","m52340",2023,"M"],["Samurai Jack","s27241",2001,"C"]]},
+  {n:"Vikings & Norse", w:"Longships, Thor, trolls and the dragon riders.", t:[["Vic the Viking","m42619",2019,"G"],["How to Train Your Dragon","m8862",2010,"M"],["Hilda","s31935",2018,"M"],["Valhalla","m40720",1986,"C"],["The Secret of Kells","m10740",2009,"C"]]},
+ ]},
+ {id:"magic", name:"Magic & fairy tale", c:"#9b7be0", intro:"Witches, wizards, fairies, dragons, giants and genies. Kind ones come first.", th:[
+  {n:"Witches", w:"From a kind witch on a broom to the green one in Oz.", t:[["Room on the Broom","m42686",2012,"G"],["Kiki's Delivery Service","m32089",1989,"G"],["Mary and the Witch's Flower","m31163",2017,"M"],["Bedknobs and Broomsticks","m35828",1971,"M"],["The Wizard of Oz","m41028",1939,"C"]]},
+  {n:"Wizards & magic nannies", w:"Spells, wands and grown-ups with magic.", t:[["Mary Poppins","m30669",1964,"G"],["Nanny McPhee","m24450",2005,"M"],["Howl's Moving Castle","m10063",2004,"C"],["Harry Potter and the Philosopher's Stone","m140",2001,"C"]]},
+  {n:"Fairies & little folk", w:"Tiny people, forest spirits and blue Smurfs.", t:[["The Smurfs","s19724",1981,"G"],["The Smurfs and the Magic Flute","m52724",1976,"G"],["Tinker Bell and the Lost Treasure","m7808",2009,"G"],["Arrietty","m21646",2010,"M"],["FernGully","m3246",1992,"M"]]},
+  {n:"Dragons", w:"Clumsy young dragons first, big fire-breathers later.", t:[["Zog and the Flying Doctors","m49750",2020,"G"],["Pete's Dragon","m35812",1977,"G"],["My Father's Dragon","m48571",2022,"M"],["Jim Button and Luke the Engine Driver","m33476",2018,"M"],["Dragon Hunters","m2363",2008,"C"]]},
+  {n:"Giants, trolls & ogres", w:"Big and scary-looking, kind underneath.", t:[["The Gruffalo","m41797",2009,"G"],["Trolls","m26736",2016,"G"],["Hilda","s31935",2018,"M"],["Shrek","m342",2001,"M"]]},
+  {n:"Sea folk & selkies", w:"Magic from the sea.", t:[["Ponyo","m25771",2008,"G"],["Song of the Sea","m24602",2014,"M"],["The Sea Beast","m46717",2022,"C"]]},
+  {n:"Unicorns & magic creatures", w:"Forest spirits, a luck dragon and the last unicorn.", t:[["My Neighbour Totoro","m10208",1988,"G"],["The Cat Returns","m24131",2002,"M"],["The Last Unicorn","m57195",1982,"C"],["The NeverEnding Story","m26964",1984,"C"]]},
+  {n:"Genies & Arabian Nights", w:"Lamps, wishes, flying carpets and Sinbad.", t:[["Old Khottabych","m17145",1957,"G"],["Aladdin's Magic Lamp","m5242",1966,"M"],["Aladdin","m338",1992,"M"],["The Golden Voyage of Sinbad","m51600",1973,"C"]]},
+  {n:"Classic fairy tales", w:"The old tales every child knows, told without romance.", t:[["Puss in Boots","m1087",1969,"G"],["Cipollino","m13190",1961,"G"],["Buratino","m20292",1960,"G"],["Morozko","m3088",1964,"M"],["The Snow Queen","m10639",1957,"M"]]},
+ ]},
+ {id:"spooky", name:"Spooky, friendly first", c:"#3fae8f", intro:"Monsters, ghosts and skeletons met first as funny or kind, so the scary versions later are no shock.", th:[
+  {n:"Friendly monsters", w:"The monster under the bed is scared too.", t:[["The Gruffalo's Child","m41841",2011,"G"],["Monsters, Inc.","m369",2001,"G"],["Hotel Transylvania","m21684",2012,"M"]], miss:"Not in Kino yet: Where the Wild Things Are."},
+  {n:"Ghosts & mysteries", w:"Haunted houses where the ghost is always someone in a mask.", t:[["Scooby-Doo, Where Are You!","s33706",1969,"M"],["The Muppet Christmas Carol","m12408",1992,"M"],["Gravity Falls","s27475",2012,"C"]], miss:"Not in Kino yet: Casper."},
+  {n:"Skeletons & the dead", w:"Day of the Dead, dancing bones and the famous skeleton fight.", t:[["Coco","m29051",2017,"M"],["James and the Giant Peach","m36579",1996,"M"],["Jason and the Argonauts","m38725",1963,"C"]]},
+ ]},
+ {id:"scifi", name:"Modern & sci-fi", c:"#3d8fd6", intro:"Robots, aliens, rockets, inventors and superheroes.", th:[
+  {n:"Robots", w:"Robots with feelings, and a giant one who chooses to be good.", t:[["Robots","m725",2005,"G"],["Adventures of Electronic","m15465",1979,"G"],["The Iron Giant","m11515",1999,"M"],["The Wild Robot","m60673",2024,"M"]], miss:"Not in Kino yet: WALL-E, Big Hero 6."},
+  {n:"Aliens", w:"Visitors from space who need a friend.", t:[["The Smeds and the Smoos","m55918",2022,"G"],["Shaun the Sheep: Farmageddon","m35383",2019,"G"],["Lilo & Stitch","m533",2002,"M"],["Planet 51","m4714",2009,"M"],["E.T.","m4168",1982,"C"]]},
+  {n:"Space travel", w:"Rockets, the Moon and a boy who flies a ship.", t:[["A Grand Day Out","m64172",1989,"G"],["Moon Man","m52125",2012,"G"],["Luis & Luca: Mission to the Moon","m44305",2018,"G"],["Flight of the Navigator","m28021",1986,"M"]]},
+  {n:"Superheroes & secret agents", w:"Capes, gadgets and saving the day at night.", t:[["PJ Masks","s29410",2015,"G"],["Phineas and Ferb","s18944",2007,"G"],["The Penguins of Madagascar","s9917",2008,"M"]], miss:"Not in Kino yet: The Incredibles, Megamind."},
+  {n:"Inventors & time machines", w:"Crazy machines, labs and a family from the future.", t:[["The Wrong Trousers","m25465",1993,"G"],["A Close Shave","m48166",1995,"G"],["Flåklypa Grand Prix","m44678",1975,"G"],["Dexter's Laboratory","s10535",1996,"M"],["Meet the Robinsons","m737",2007,"M"]]},
+  {n:"Dinosaurs", w:"The giants from long ago.", t:[["The Good Dinosaur","m26174",2015,"M"]], miss:"Only one in Kino. Not there yet: The Land Before Time, Dinosaur Train, Ice Age 3."},
+ ]},
+ {id:"cast", name:"Famous characters", c:"#e89a1c", intro:"The shared cast other kids and grown-ups talk about. Classics first, then today's.", th:[
+  {n:"Cartoon stars", w:"The slapstick heroes of old TV.", t:[["Popeye","m35552",1976,"G"],["Tom and Jerry","s13046",null,"G"],["Snoopy Come Home","m14394",1972,"G"],["The Peanuts Movie","m25987",2015,"G"]]},
+  {n:"Storybook friends", w:"Characters from the books kids grow up with.", t:[["Winnie the Pooh","m4670",1977,"G"],["Paddington","m24238",2014,"G"],["Moomins: Comet in Moominland","m48772",1992,"G"],["Pippi Longstocking","m56270",1969,"G"],["Karlsson on the Roof","m34217",1968,"G"]]},
+  {n:"European comic heroes", w:"Gauls, a schoolboy and a cowboy faster than his shadow.", t:[["The Twelve Tasks of Asterix","m2383",1976,"G"],["Asterix and Cleopatra","m54799",1968,"G"],["Little Nicholas","m58100",2009,"G"],["Lucky Luke: Go West","m21878",2007,"G"]]},
+  {n:"Today's shared cast", w:"What his friends are likely to know now.", t:[["Toy Story","m2653",1995,"G"],["Cars","m345",2006,"G"],["Shaun the Sheep Movie","m25464",2015,"G"],["Madagascar","m515",2005,"M"],["Kakė Makė: My Film","m51932",2023,"G"]]},
+ ]},
+ {id:"myths", name:"Myths & folklore", c:"#c2564a", intro:"Old stories from many countries, as stories: gods and heroes are characters, never faith.", th:[
+  {n:"Lithuanian & Baltic", w:"Home tales and our neighbours'.", t:[["Aukso žirgas","m48514",2014,"C"],["Nukitsamees (Estonia)","m65525",1981,"C"],["Flow (Latvia)","m60786",2024,"M"]], miss:"Not in Kino yet: Eglė the Queen of Serpents. Read it aloud first; it ends sadly."},
+  {n:"Spain & Portugal", w:"Where you travel: Spanish studios and Spanish heroes.", t:[["Dogtanian and the Three Muskehounds","m46758",2021,"G"],["Planet 51","m4714",2009,"M"],["Zorro","m26085",1975,"C"]], miss:"Not in Kino yet: David the Gnome, Around the World with Willy Fog, Don Quixote. Read aloud: the Rooster of Barcelos."},
+  {n:"Greek myths", w:"Zeus, heroes and monsters of Greece.", t:[["Hercules","m2319",1997,"M"],["Hercules (series)","s35044",1998,"M"],["Jason and the Argonauts","m38725",1963,"C"]]},
+  {n:"Russian & Slavic tales", w:"Baba Yaga, Father Frost and the wooden boy.", t:[["Three from Prostokvashino","m12833",1978,"G"],["Buratino","m20292",1960,"G"],["Old Khottabych","m17145",1957,"G"],["Kingdom of Crooked Mirrors","m26980",1963,"M"],["Morozko","m3088",1964,"M"]]},
+  {n:"Japanese", w:"Spirits, cat kingdoms and the bath-house.", t:[["My Neighbour Totoro","m10208",1988,"G"],["The Cat Returns","m24131",2002,"M"],["Spirited Away","m10172",2001,"C"]]},
+  {n:"Chinese", w:"Kung fu masters and the girl who became a warrior.", t:[["Kung Fu Panda","m153",2008,"M"],["Mulan","m516",1998,"C"]]},
+  {n:"African", w:"The savanna, the giraffe that went to Paris and the circle of life.", t:[["The Lion King","m949",1994,"M"],["Duma","m20251",2005,"M"],["Born Free","m25972",1966,"M"],["Zarafa","m21480",2012,"C"]], miss:"Not in Kino yet: Kirikou and the Sorceress."},
+  {n:"Native American", w:"Animal brothers, wild horses and old ways.", t:[["Yakari","m41614",2020,"G"],["Spirit: Stallion of the Cimarron","m724",2002,"M"],["Brother Bear","m300",2003,"M"],["The Education of Little Tree","m20191",1997,"C"]]},
+ ]},
+ {id:"nature", name:"Nature & animals", c:"#4c9a4a", intro:"Farm, forest, sea, jungle and ice, mostly through animals he can love.", th:[
+  {n:"Farm", w:"Sheep, pigs, spiders and summer in the country.", t:[["Shaun the Sheep Movie","m25464",2015,"G"],["Babe","m11838",1995,"G"],["The Children of Bullerby","m33140",1986,"G"],["Charlotte's Web","m2150",2006,"M"]]},
+  {n:"Forest", w:"Foxes, wolves and bears.", t:[["Fantastic Mr. Fox","m20651",2009,"M"],["The Fox and the Child","m21389",2007,"M"],["Wolfwalkers","m39289",2020,"C"],["The Bear","m25257",1988,"C"]]},
+  {n:"Ocean", w:"Whales, waves and islands.", t:[["The Snail and the Whale","m38228",2019,"G"],["Ponyo","m25771",2008,"G"],["Free Willy","m23423",1993,"M"],["Kensuke's Kingdom","m61222",2023,"M"]], miss:"Not in Kino yet: Finding Nemo, Octonauts."},
+  {n:"Jungle & savanna", w:"Lions, tigers, cheetahs and zoo animals who escape.", t:[["The Jungle Book","m29176",1967,"G"],["Madagascar","m515",2005,"M"],["Born Free","m25972",1966,"M"],["Duma","m20251",2005,"M"]]},
+  {n:"Polar & snow", w:"Sled dogs, penguins and the North Pole.", t:[["Titina","m61500",2022,"M"],["My Penguin Friend","m60372",2024,"M"],["Balto","m5817",1995,"M"],["Togo","m35064",2019,"C"]]},
+  {n:"Birds & flight", w:"Geese, eagles and a robot mother.", t:[["Fly Away Home","m52763",1996,"M"],["Brothers of the Wind","m58206",2015,"M"],["The Wild Robot","m60673",2024,"M"]]},
+  {n:"Dogs & pets", w:"Loyal friends who find their way home.", t:[["101 Dalmatians","m28334",1961,"G"],["Lassie Come Home","m42618",2020,"G"],["Homeward Bound","m26293",1993,"M"],["The Incredible Journey","m59354",1963,"M"],["Belle and Sebastian","m25007",2013,"M"]]},
+  {n:"Horses", w:"Wild stallions and the bond with a rider.", t:[["Spirit: Stallion of the Cimarron","m724",2002,"M"],["The Black Stallion","m45213",1979,"M"],["Black Beauty","m21112",1994,"C"],["The Man from Snowy River","m57339",1982,"C"]]},
+  {n:"Insects", w:"The small world under our feet.", t:[], miss:"None in Kino yet. Worth adding: A Bug's Life, Maya the Bee, Minuscule (no words)."},
+ ]},
+ {id:"feelings", name:"Life & feelings", c:"#d65a8a", intro:"Hard things met first in a safe story: feelings, friendship, being different and saying goodbye.", th:[
+  {n:"Feelings", w:"Joy, sadness, anger and fear, and that all of them are OK.", t:[["Winnie the Pooh","m4670",1977,"G"],["The Gruffalo's Child","m41841",2011,"G"],["The Grinch","m31015",2018,"M"],["Inside Out","m24826",2015,"M"]]},
+  {n:"Friendship", w:"Making friends, being jealous, and making up again.", t:[["Toy Story","m2653",1995,"G"],["Ernest & Celestine","m22287",2012,"G"],["My Neighbour Totoro","m10208",1988,"G"],["The Iron Giant","m11515",1999,"M"]]},
+  {n:"Being different", w:"Looking or being different, and why that's fine.", t:[["The Ugly Duckling","m2814",1956,"G"],["Horton Hears a Who!","m296",2008,"G"],["How to Train Your Dragon","m8862",2010,"M"],["Shrek","m342",2001,"M"],["The Wild Robot","m60673",2024,"M"]]},
+  {n:"Death & loss", w:"A first, gentle meeting with goodbye, best watched together.", t:[["The Snowman and the Snowdog","m33894",2012,"G"],["Up","m4009",2009,"M"],["Coco","m29051",2017,"M"],["Charlotte's Web","m2150",2006,"M"],["The Lion King","m949",1994,"M"]]},
+  {n:"Courage & trying again", w:"Being scared and doing it anyway.", t:[["Stick Man","m49180",2015,"G"],["The Rescuers","m34452",1977,"M"],["Kung Fu Panda","m153",2008,"M"],["The Brave Little Toaster","m35585",1987,"C"]]},
+  {n:"Honesty & kindness", w:"Telling the truth and being good to others.", t:[["Paddington 2","m29099",2017,"G"],["Horton Hears a Who!","m296",2008,"G"],["The Grinch","m31015",2018,"M"],["Pinocchio","m22891",1940,"C"]]},
+ ]},
+];
+const esc = s => String(s).replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+const LV = {G:"Gentle start", M:"Typical", C:"Classic or stronger"};
+const out = document.getElementById("out"), q = document.getElementById("q");
+let lv = "GMC";
+try { lv = localStorage.getItem("themes.lv") || lv; } catch {}
+document.getElementById("nav").innerHTML = G.map(g => `<a href="#${g.id}">${esc(g.name)}</a>`).join("");
+function draw() {
+  const s = q.value.trim().toLowerCase();
+  document.querySelectorAll("[data-lv]").forEach(b => b.setAttribute("aria-pressed", String(b.dataset.lv === lv)));
+  let shown = 0;
+  out.innerHTML = G.map(g => {
+    const th = g.th.map(t => {
+      const items = t.t.filter(x => lv.includes(x[3]));
+      const hit = !s || t.n.toLowerCase().includes(s) || items.some(x => x[0].toLowerCase().includes(s));
+      if (!hit || (!items.length && !t.miss) || (!items.length && lv !== "GMC")) return "";
+      shown++;
+      return `<article class="th"><h3>${esc(t.n)}</h3><p class="why">${esc(t.w)}</p><ul>${items.map(x => `<li><a class="t" href="${K}${esc(x[1])}"><span class="dot ${x[3]}" title="${LV[x[3]]}"></span><span><b>${esc(x[0])}</b><small>${x[2] ? esc(x[2]) + " · " : ""}${x[1][0] === "s" ? "series" : "film"} · ${LV[x[3]]}</small></span></a></li>`).join("")}</ul>${t.miss ? `<p class="miss">${esc(t.miss)}</p>` : ""}</article>`;
+    }).join("");
+    return th ? `<section class="g band" id="${g.id}" style="--gc:${g.c}"><div class="wrap"><h2>${esc(g.name)}</h2><p>${esc(g.intro)}</p><div class="grid">${th}</div></div></section>` : "";
+  }).join("") || `<div class="band"><p class="wrap none">Nothing matches. Try another word or show all levels.</p></div>`;
+}
+document.querySelectorAll("[data-lv]").forEach(b => b.addEventListener("click", () => { lv = b.dataset.lv; try { localStorage.setItem("themes.lv", lv); } catch {} draw(); }));
+q.addEventListener("input", draw);
+draw();
+}
+</script>
+</body>
+</html>
