@@ -13,8 +13,15 @@
   // ---------- library (IndexedDB, store "roms": name -> { name, core, size, added, blob }) ----------
   function store(mode) { return PlayNet.idb().then(function (db) { return db.transaction("roms", mode).objectStore("roms"); }); }
   function req(r) { return new Promise(function (res, rej) { r.onsuccess = function () { res(r.result); }; r.onerror = function () { rej(r.error); }; }); }
-  function listRoms() { return store("readonly").then(function (s) { return req(s.getAll()); }).then(function (l) { return (l || []).sort(function (a, b) { return (b.played || b.added) - (a.played || a.added); }); }).catch(function () { return []; }); }
-  function putRom(r) { return store("readwrite").then(function (s) { return req(s.put(r, r.name)); }); }
+  function within(p, ms) { return Promise.race([p, new Promise(function (res, rej) { setTimeout(function () { rej(new Error("slow")); }, ms); })]); }
+  function listRoms() { return within(store("readonly"), 2500).then(function (s) { return req(s.getAll()); }).then(function (l) { return (l || []).sort(function (a, b) { return (b.played || b.added) - (a.played || a.added); }); }).catch(function () { return []; }); }
+  // Stored as plain bytes: Safari refuses to keep a File/Blob in IndexedDB.
+  function putRom(r) {
+    var rec = { name: r.name, core: r.core, size: r.size, added: r.added, played: r.played };
+    var bytes = r.buf ? Promise.resolve(r.buf) : r.blob.arrayBuffer ? r.blob.arrayBuffer() : new Promise(function (res) { var fr = new FileReader(); fr.onload = function () { res(fr.result); }; fr.readAsArrayBuffer(r.blob); });
+    return bytes.then(function (b) { r.buf = b; rec.buf = b; return store("readwrite"); }).then(function (s) { return req(s.put(rec, rec.name)); });
+  }
+  function blobOf(r) { return r.blob || new Blob([r.buf]); }
   function delRom(name) { return store("readwrite").then(function (s) { return req(s.delete(name)); }).then(function () { return PlayNet.kvSet("rstate:" + name, null); }); }
 
   PlayConsole.register({
@@ -37,12 +44,16 @@
         var core = CORES[ext] || (ext === "zip" ? "segaMD" : null);
         if (!core) { api.toast(api.t("Nežinomas failo tipas", "Unknown file type")); return; }
         var rom = { name: f.name.replace(/\.[^.]+$/, ""), core: core, size: f.size, added: Date.now(), blob: f };
-        putRom(rom).then(refresh).then(function () { api.toast(api.t("Pridėta: ", "Added: ") + rom.name); })
-          .catch(function () { start(rom, false); }); // storage blocked: just play it
+        // Play it right away; it is also kept in the library for next time.
+        api.toast(api.t("Pridėta: ", "Added: ") + rom.name);
+        roms = roms.filter(function (r) { return r.name !== rom.name; }); roms.unshift(rom); // listed even if saving fails
+        putRom(rom).catch(function (e) { api.toast(api.t("Nepavyko išsaugoti bibliotekoje, bet žaidžiama", "Couldn't keep it in the library, playing anyway")); console.warn(e); });
+        start(rom, false);
       };
       function refresh() {
         return listRoms().then(function (l) {
-          roms = l;
+          var mem = roms.filter(function (r) { return !l.some(function (x) { return x.name === r.name; }); });
+          roms = mem.concat(l);
           return Promise.all(l.map(function (r) { return PlayNet.kvGet("rstate:" + r.name).then(function (s) { states[r.name] = !!s; }); }));
         }).then(render);
       }
@@ -71,8 +82,11 @@
       function esc(s) { return String(s).replace(/[&<>"]/g, function (c) { return { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]; }); }
       function start(rom, resume) {
         playing = rom; box.classList.add("on"); lib.innerHTML = "";
+        var gameBox = document.getElementById("game");
+        gameBox.innerHTML = '<p style="color:#fff;font:600 22px system-ui;text-align:center;margin-top:20%">⏳ ' + api.t("Įkeliamas emuliatorius… (pirmą kartą iki minutės)", "Loading the emulator… (first time up to a minute)") + "</p>";
+        setTimeout(function () { if (playing === rom && !(window.EJS_emulator && window.EJS_emulator.started)) api.toast(api.t("Vis dar kraunasi… jei nieko nevyksta, failas gali būti netinkamas", "Still loading… if nothing happens, the file may not be a working game")); }, 45000);
         rom.played = Date.now(); putRom(rom).catch(function () { /* ignore */ });
-        window.EJS_player = "#game"; window.EJS_core = rom.core; window.EJS_gameUrl = URL.createObjectURL(rom.blob); window.EJS_gameName = rom.name;
+        window.EJS_player = "#game"; window.EJS_core = rom.core; window.EJS_gameUrl = URL.createObjectURL(blobOf(rom)); window.EJS_gameName = rom.name;
         window.EJS_pathtodata = CDN; window.EJS_startOnLoaded = true; window.EJS_color = "#7c5cff"; window.EJS_language = "en-US";
         window.EJS_onGameStart = function () {
           var c = document.querySelector("#game canvas"); if (c) api.streamCanvas(c);
