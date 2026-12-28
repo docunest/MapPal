@@ -21,7 +21,13 @@
     var bytes = r.buf ? Promise.resolve(r.buf) : r.blob.arrayBuffer ? r.blob.arrayBuffer() : new Promise(function (res) { var fr = new FileReader(); fr.onload = function () { res(fr.result); }; fr.readAsArrayBuffer(r.blob); });
     return bytes.then(function (b) { r.buf = b; rec.buf = b; return store("readwrite"); }).then(function (s) { return req(s.put(rec, rec.name)); });
   }
-  function blobOf(r) { return r.blob || new Blob([r.buf]); }
+  // Fresh bytes for the emulator; a file Safari saved earlier can be unreadable later.
+  function bytesOf(r) {
+    if (r.buf) return Promise.resolve(r.buf);
+    if (!r.blob) return Promise.reject(new Error("no data"));
+    return (r.blob.arrayBuffer ? r.blob.arrayBuffer() : new Promise(function (res, rej) { var fr = new FileReader(); fr.onload = function () { res(fr.result); }; fr.onerror = rej; fr.readAsArrayBuffer(r.blob); }))
+      .then(function (b) { if (!b || !b.byteLength) throw new Error("empty"); r.buf = b; return b; });
+  }
   function delRom(name) { return store("readwrite").then(function (s) { return req(s.delete(name)); }).then(function () { return PlayNet.kvSet("rstate:" + name, null); }); }
 
   PlayConsole.register({
@@ -81,12 +87,18 @@
       }
       function esc(s) { return String(s).replace(/[&<>"]/g, function (c) { return { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]; }); }
       function start(rom, resume) {
+        bytesOf(rom).then(function (b) { run(rom, resume, b); }, function () {
+          api.toast(api.t("Šio žaidimo failo nebegalima perskaityti — pridėk jį dar kartą", "This saved game file can't be read anymore — add it again"));
+          delRom(rom.name).catch(function () { /* ignore */ }).then(function () { roms = roms.filter(function (r) { return r !== rom; }); refresh(); });
+        });
+      }
+      function run(rom, resume, bytes) {
         playing = rom; box.classList.add("on"); lib.innerHTML = "";
         var gameBox = document.getElementById("game");
         gameBox.innerHTML = '<p style="color:#fff;font:600 22px system-ui;text-align:center;margin-top:20%">⏳ ' + api.t("Įkeliamas emuliatorius… (pirmą kartą iki minutės)", "Loading the emulator… (first time up to a minute)") + "</p>";
         setTimeout(function () { if (playing === rom && !(window.EJS_emulator && window.EJS_emulator.started)) api.toast(api.t("Vis dar kraunasi… jei nieko nevyksta, failas gali būti netinkamas", "Still loading… if nothing happens, the file may not be a working game")); }, 45000);
-        rom.played = Date.now(); putRom(rom).catch(function () { /* ignore */ });
-        window.EJS_player = "#game"; window.EJS_core = rom.core; window.EJS_gameUrl = URL.createObjectURL(blobOf(rom)); window.EJS_gameName = rom.name;
+        rom.played = Date.now(); delete rom.blob; putRom(rom).catch(function () { /* ignore */ });
+        window.EJS_player = "#game"; window.EJS_core = rom.core; window.EJS_gameUrl = URL.createObjectURL(new Blob([bytes])); window.EJS_gameName = rom.name;
         window.EJS_pathtodata = CDN; window.EJS_startOnLoaded = true; window.EJS_color = "#7c5cff"; window.EJS_language = "en-US";
         window.EJS_onGameStart = function () {
           var c = document.querySelector("#game canvas"); if (c) api.streamCanvas(c);
