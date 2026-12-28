@@ -26,7 +26,7 @@
   // ---------- setup screen ----------
   $("name").value = me.name;
   $("name").addEventListener("input", function () { me.name = $("name").value.trim(); localStorage.setItem("play:name", me.name); });
-  $("ver").textContent = "Pad v2 · " + me.kind;
+  $("ver").textContent = "Pad v3 · " + me.kind;
 
   function renderScreens(devices) {
     var screens = devices.filter(function (d) { return d.role === "screen" || d.role === "host"; });
@@ -84,6 +84,17 @@
     showPad("linking…");
     mail.hurry(20000);
     mail.send(id, "hello", { name: me.name, kind: me.kind }).catch(function () { setStatus("no internet — scan the screen's QR"); });
+    // Watchdog: no link after 12 s → ask again (up to 3 times), then say what to try.
+    var tries = 0, myLink = null;
+    clearInterval(connect.dog);
+    connect.dog = setInterval(function () {
+      if (screenId !== id || (channel && channel.readyState === "open")) { clearInterval(connect.dog); return; }
+      if (++tries > 3) { clearInterval(connect.dog); setStatus("can't reach the screen — same Wi-Fi? reopen Play on the screen"); return; }
+      setStatus("linking… try " + (tries + 1));
+      if (link && link.pc) try { link.pc.close(); } catch (e) { /* ignore */ }
+      link = myLink; channel = null; mail.hurry(20000);
+      mail.send(id, "hello", { name: me.name, kind: me.kind }).catch(function () { /* offline */ });
+    }, 12000);
   }
   function leave() {
     if (screenId && lobby.online) mail.send(screenId, "bye", {}).catch(function () { /* offline */ });
@@ -106,7 +117,9 @@
     } else if (m.t === "layout") {
       allowed = m.allowed && m.allowed.length ? m.allowed : LAYOUTS.slice();
       labels = m.labels || {};
-      if (m.l && m.l !== layout) { layout = m.l; build(); } else build();
+      var picked = localStorage.getItem("play:pick:" + allowed.join(","));
+      var want = picked && allowed.indexOf(picked) >= 0 ? picked : m.l;
+      if (want && want !== layout) { layout = want; build(); } else build();
     } else if (m.t === "choices") {
       showChoices(m.text, m.choices || []);
     } else if (m.t === "buzz") {
@@ -136,7 +149,18 @@
   // ---------- layouts ----------
   var area = $("area");
   var cleanup = [];
-  $("btnLayout").onclick = function () { var i = allowed.indexOf(layout); layout = allowed[(i + 1) % allowed.length]; build(); };
+  var NAMES = { classic: ["🕹️", "Buttons", "D-pad + A B X Y"], stick: ["🫧", "Stick", "drag anywhere on the left"], wheel: ["🛞", "Wheel", "tilt the phone to steer"], sling: ["🏹", "Slingshot", "drag back, let go to fire"], wand: ["🪄", "Magic wand", "point and flick"] };
+  $("btnLayout").onclick = function () {
+    var box = $("choices"); box.innerHTML = "<p>Choose your controller</p>";
+    allowed.forEach(function (l) {
+      var b = document.createElement("button"); var n = NAMES[l] || [l, l, ""];
+      b.innerHTML = n[0] + " " + n[1] + "<small>" + n[2] + "</small>"; if (l === layout) b.className = "on";
+      b.onclick = function () { box.classList.add("hidden"); layout = l; localStorage.setItem("play:pick:" + allowed.join(","), l); build(); };
+      box.appendChild(b);
+    });
+    var c = document.createElement("button"); c.className = "cancel"; c.textContent = "Close"; c.onclick = function () { box.classList.add("hidden"); }; box.appendChild(c);
+    box.classList.remove("hidden");
+  };
   $("btnMenu").onclick = function () { event("menu", {}); };
   $("btnLeave").onclick = leave;
   $("btnMotion").onclick = askMotion;
@@ -144,6 +168,8 @@
 
   function build() {
     cleanup.forEach(function (f) { f(); }); cleanup = [];
+    rotated = layout !== "wand" && innerHeight > innerWidth && !$("pad").classList.contains("hidden");
+    document.body.classList.toggle("rot", rotated);
     // A fresh element drops every touch listener of the previous layout.
     var fresh = area.cloneNode(false); area.parentNode.replaceChild(fresh, area); area = fresh;
     state.b = {}; state.x = state.y = 0; state.aim = null;
@@ -158,14 +184,22 @@
     send({ t: "using", l: layout });
   }
   function checkRotate() {
-    var portrait = innerHeight > innerWidth;
-    $("rotate").classList.toggle("hidden", layout === "wand" || !portrait);
-    $("rotate").textContent = "↻ Turn the phone sideways";
+    // Portrait (or the iPhone's rotation lock on): draw the pad sideways instead of asking to turn.
+    $("rotate").classList.add("hidden");
   }
   window.addEventListener("resize", function () { if (screenId) { build(); } });
 
   function el(cls, css, html) { var d = document.createElement("div"); d.className = cls; Object.assign(d.style, css); if (html) d.innerHTML = html; area.appendChild(d); return d; }
   function W() { return area.clientWidth; } function H() { return area.clientHeight; }
+  // All touch maths happens in the pad area's own coordinates, so the pad also works drawn sideways
+  // (iPhone in portrait: the whole pad is turned 90°, see .rot in pad.css).
+  var rotated = false;
+  function P(x, y) {
+    if (rotated) return { x: y - area.offsetLeft, y: (innerWidth - x) - area.offsetTop };
+    var r = area.getBoundingClientRect(); return { x: x - r.left, y: y - r.top };
+  }
+  function box(d) { var l = 0, t = 0, e = d; while (e && e !== area) { l += e.offsetLeft; t += e.offsetTop; e = e.offsetParent; } return { left: l, top: t, width: d.offsetWidth, height: d.offsetHeight, right: l + d.offsetWidth, bottom: t + d.offsetHeight }; }
+  function inBox(d, x, y, pad) { var q = box(d), p = P(x, y); pad = pad || 0; return p.x >= q.left - pad && p.x <= q.right + pad && p.y >= q.top - pad && p.y <= q.bottom + pad; }
 
   // Buttons that react to multi-touch, including sliding a finger onto them.
   var touches = {}; // touch id -> key
@@ -192,7 +226,7 @@
   function roundBtn(key, cx, cy, r, text, cls) {
     var d = el("btn " + (cls || key), { left: cx - r + "px", top: cy - r + "px", width: 2 * r + "px", height: 2 * r + "px" }, text + (labels[key] ? "<small>" + esc(labels[key]) + "</small>" : ""));
     d.dataset.k = key;
-    return { key: key, el: d, hit: function (x, y) { var q = d.getBoundingClientRect(), rr = q.width / 2 * 1.25; var dx = x - (q.left + q.width / 2), dy = y - (q.top + q.height / 2); return dx * dx + dy * dy < rr * rr; } };
+    return { key: key, el: d, hit: function (x, y) { var q = box(d), p = P(x, y), rr = q.width / 2 * 1.25; var dx = p.x - (q.left + q.width / 2), dy = p.y - (q.top + q.height / 2); return dx * dx + dy * dy < rr * rr; } };
   }
   function abxy(cx, cy, s) {
     return [roundBtn("a", cx + s, cy, s * 0.62, "A"), roundBtn("b", cx, cy + s, s * 0.62, "B"), roundBtn("x", cx, cy - s, s * 0.62, "X"), roundBtn("y", cx - s, cy, s * 0.62, "Y")];
@@ -205,7 +239,7 @@
     return {
       key: "dpad", el: d,
       hit: function (x, y) {
-        var q = d.getBoundingClientRect(), rr = q.width / 2; var dx = x - (q.left + q.width / 2), dy = y - (q.top + q.height / 2);
+        var q = box(d), p = P(x, y), rr = q.width / 2; var dx = p.x - (q.left + q.width / 2), dy = p.y - (q.top + q.height / 2);
         if (dx * dx + dy * dy > rr * rr * 1.7 || dx * dx + dy * dy < 64) return false;
         var ang = Math.atan2(dy, dx) * 180 / Math.PI;
         cur.right = cur.right || (ang > -67.5 && ang < 67.5); cur.down = cur.down || (ang > 22.5 && ang < 157.5);
@@ -245,10 +279,10 @@
   function stickZone(x, y, w, h, onMove) {
     var z = el("zone", { left: x + "px", top: y + "px", width: w + "px", height: h + "px" }, "drag here");
     var bub = null, id = null, ox = 0, oy = 0, R = 60;
-    var start = function (cx, cy, tid) { var q = area.getBoundingClientRect(); ox = cx - q.left; oy = cy - q.top; id = tid; bub = el("bubble", { left: ox + "px", top: oy + "px" }, "<b></b>"); };
+    var start = function (cx, cy, tid) { var p = P(cx, cy); ox = p.x; oy = p.y; id = tid; bub = el("bubble", { left: ox + "px", top: oy + "px" }, "<b></b>"); };
     var move = function (cx, cy) {
-      if (!bub) return; var q = area.getBoundingClientRect();
-      var dx = cx - q.left - ox, dy = cy - q.top - oy, d = Math.hypot(dx, dy);
+      if (!bub) return; var p = P(cx, cy);
+      var dx = p.x - ox, dy = p.y - oy, d = Math.hypot(dx, dy);
       if (d > R) { dx *= R / d; dy *= R / d; }
       bub.firstChild.style.transform = "translate(" + dx + "px," + dy + "px)";
       onMove(dx / R, dy / R);
@@ -279,7 +313,7 @@
     el("big-label", { top: h / 2 + r + 6 + "px" }, motionOk || !needsMotionPermission ? "tilt to steer · ⟲ re-centers" : "tap “Allow motion”");
     var brake = { key: "b", el: el("pedal brake", { left: "10px", top: "10px", width: w * 0.24 + "px", height: h - 20 + "px" }, "BRAKE") };
     var gas = { key: "a", el: el("pedal gas", { right: "10px", top: "10px", width: w * 0.24 + "px", height: h - 20 + "px" }, "GAS") };
-    [brake, gas].forEach(function (p) { p.el.dataset.k = p.key; p.hit = function (x, y) { var q = p.el.getBoundingClientRect(); return x >= q.left && x <= q.right && y >= q.top && y <= q.bottom; }; });
+    [brake, gas].forEach(function (p) { p.el.dataset.k = p.key; p.hit = function (x, y) { return inBox(p.el, x, y); }; });
     var extra = roundBtn("x", w / 2, h * 0.82, 24, "★");
     if (set.autogas) {
       // Auto gas: always driving; the brake pedal lifts the gas while held.
@@ -298,10 +332,10 @@
     var z = el("zone", { left: "200px", top: "8px", right: "8px", height: h - 16 + "px" }, "drag back to aim · let go to fire");
     var line = null, txt = null, ax = 0, ay = 0, active = false;
     var MAX = Math.min(170, h * 0.6);
-    var down = function (x, y) { var q = area.getBoundingClientRect(); ax = x - q.left; ay = y - q.top; active = true; line = el("sling-line", { left: ax + "px", top: ay - 3 + "px", width: "0" }); txt = el("aimtxt", { left: ax + 12 + "px", top: ay - 30 + "px" }); };
+    var down = function (x, y) { var p0 = P(x, y); ax = p0.x; ay = p0.y; active = true; line = el("sling-line", { left: ax + "px", top: ay - 3 + "px", width: "0" }); txt = el("aimtxt", { left: ax + 12 + "px", top: ay - 30 + "px" }); };
     var move = function (x, y) {
-      if (!active) return; var q = area.getBoundingClientRect();
-      var dx = ax - (x - q.left), dy = ay - (y - q.top); // shot goes opposite to the drag
+      if (!active) return; var p1 = P(x, y);
+      var dx = ax - p1.x, dy = ay - p1.y; // shot goes opposite to the drag
       var len = Math.min(MAX, Math.hypot(dx, dy)); var ang = Math.atan2(-dy, dx);
       line.style.width = len + "px"; line.style.transform = "rotate(" + (-ang) + "rad)";
       var p = len / MAX; state.aim = { a: round(ang), p: round(p) };
@@ -326,12 +360,12 @@
     var w = W(), h = H();
     el("big-label", { top: "12px" }, "hold like a remote, point at the screen · flick to cast");
     var cast = { key: "a", el: el("pedal gas", { left: "12px", width: w - 24 + "px", top: h - 12 - Math.min(140, h * 0.35) + "px", height: Math.min(140, h * 0.35) + "px" }, "✨ CAST") }; cast.el.dataset.k = "a";
-    cast.hit = function (x, y) { var q = cast.el.getBoundingClientRect(); return x >= q.left && x <= q.right && y >= q.top && y <= q.bottom; };
+    cast.hit = function (x, y) { return inBox(cast.el, x, y); };
     cast.set = function (on) { press("a", on); if (on) event("cast", { px: state.px, py: state.py }); };
     hitButtons([cast, roundBtn("b", w - 50, 70, 26, "B")]);
     dot = el("dot", { left: w / 2 + "px", top: h * 0.4 + "px" });
     // Without a gyro (laptop), drag on the pad moves the pointer.
-    area.addEventListener("mousemove", function (e) { if (motionOk) return; var q = area.getBoundingClientRect(); state.px = (e.clientX - q.left) / q.width; state.py = (e.clientY - q.top) / q.height; flush(); });
+    area.addEventListener("mousemove", function (e) { if (motionOk) return; var p = P(e.clientX, e.clientY); state.px = p.x / W(); state.py = p.y / H(); flush(); });
   }
 
   // ---------- motion ----------
@@ -429,7 +463,7 @@
   }
   function editables() { return Array.prototype.slice.call(area.querySelectorAll("[data-k]")); }
   function at(x, y) {
-    var hit = null; editables().forEach(function (d) { var q = d.getBoundingClientRect(); if (x >= q.left - 8 && x <= q.right + 8 && y >= q.top - 8 && y <= q.bottom + 8) hit = d; });
+    var hit = null; editables().forEach(function (d) { if (inBox(d, x, y, 8)) hit = d; });
     return hit;
   }
   function select(d) { editables().forEach(function (e) { e.classList.toggle("sel", e === d); }); selected = d; $("editMsg").textContent = d ? "Drag it · − / + size" : "Drag a button · tap to pick"; }
@@ -458,11 +492,11 @@
   $("pad").addEventListener("pointerdown", function (e) {
     if (!editing || !area.contains(e.target) && e.target !== area) return;
     var d = at(e.clientX, e.clientY); select(d); if (!d) return;
-    drag = { d: d, ox: e.clientX - d.offsetLeft, oy: e.clientY - d.offsetTop }; e.preventDefault();
+    var p = P(e.clientX, e.clientY); drag = { d: d, ox: p.x - d.offsetLeft, oy: p.y - d.offsetTop }; e.preventDefault();
   });
   window.addEventListener("pointermove", function (e) {
-    if (!drag) return; var d = drag.d;
-    var x = Math.max(-d.offsetWidth / 3, Math.min(W() - d.offsetWidth * 2 / 3, e.clientX - drag.ox)), y = Math.max(-d.offsetHeight / 3, Math.min(H() - d.offsetHeight * 2 / 3, e.clientY - drag.oy));
+    if (!drag) return; var d = drag.d, p = P(e.clientX, e.clientY);
+    var x = Math.max(-d.offsetWidth / 3, Math.min(W() - d.offsetWidth * 2 / 3, p.x - drag.ox)), y = Math.max(-d.offsetHeight / 3, Math.min(H() - d.offsetHeight * 2 / 3, p.y - drag.oy));
     d.style.left = x + "px"; d.style.top = y + "px"; d.style.right = "auto"; d.style.bottom = "auto";
   });
   window.addEventListener("pointerup", function () { if (drag) { storeEl(drag.d); drag = null; } });
@@ -498,6 +532,17 @@
     box.appendChild(close); box.classList.remove("hidden");
   }
   $("btnSet").onclick = openSettings;
+
+  // ---------- no zoom (iOS ignores user-scalable=no) ----------
+  ["gesturestart", "gesturechange", "gestureend"].forEach(function (n) { document.addEventListener(n, function (e) { e.preventDefault(); }, { passive: false }); });
+  document.addEventListener("touchmove", function (e) { if (e.scale !== undefined && e.scale !== 1) e.preventDefault(); }, { passive: false });
+  var lastTouchEnd = 0;
+  document.addEventListener("touchend", function (e) {
+    var now = Date.now();
+    if (now - lastTouchEnd < 350 && !(e.target && /INPUT|TEXTAREA/.test(e.target.tagName))) e.preventDefault(); // no double-tap zoom
+    lastTouchEnd = now;
+  }, { passive: false });
+  document.addEventListener("dblclick", function (e) { e.preventDefault(); }, { passive: false });
 
   // ---------- QR join (also with no internet) ----------
   var scanning = null;

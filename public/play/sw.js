@@ -1,6 +1,6 @@
 // Play console offline cache: pages, scripts and games load from the cache at once and refresh in
-// the background (stale-while-revalidate). The lobby/handshake API is never cached.
-const CACHE = "play-v2", EMU = "play-emu-v1";
+// the background (network first, cache when offline). The lobby/handshake API is never cached.
+const CACHE = "play-v3", EMU = "play-emu-v1";
 const FILES = ["index.html", "pad.html", "screen.html", "css/pad.css", "js/net.js", "js/pad.js", "js/console.js",
   "games/road-rush.js", "games/hop-hop.js", "games/mole-wars.js", "games/camper-quest.js", "games/wand-duel.js", "games/retro.js",
   "games/football.js", "games/star-patrol.js", "games/light-trails.js", "games/petanca.js", "games/fishing.js",
@@ -15,8 +15,10 @@ self.addEventListener("fetch", (e) => {
     return;
   }
   if (e.request.method !== "GET" || url.origin !== location.origin || !url.pathname.startsWith("/play/")) return;
-  e.respondWith(caches.open(CACHE).then((c) => c.match(e.request, { ignoreSearch: true }).then((hit) => {
-    const net = fetch(e.request).then((r) => { if (r.ok) c.put(e.request, r.clone()); return r; }).catch(() => hit);
-    return hit || net;
-  })));
+  // Network first (fixes arrive at once), the cached copy when offline or after 3 s.
+  e.respondWith(caches.open(CACHE).then((c) => {
+    const net = fetch(e.request).then((r) => { if (r.ok) c.put(e.request, r.clone()); return r; });
+    const late = new Promise((res) => setTimeout(res, 3000)).then(() => c.match(e.request, { ignoreSearch: true }));
+    return Promise.race([net.catch(() => null), late]).then((r) => r || c.match(e.request, { ignoreSearch: true })).then((r) => r || net);
+  }));
 });
