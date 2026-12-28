@@ -16,6 +16,8 @@
 <div id="setup" class="page">
   <h1>🎮 Play</h1>
   <label class="field">Your name <input id="name" maxlength="20" autocomplete="off" placeholder="e.g. Lukas"></label>
+  <button id="btnScan" class="scan">📷 Scan the screen's QR</button>
+  <div id="scanBox" class="hidden"><video id="cam" playsinline muted></video><p class="muted small" id="scanMsg">Point at the QR on the screen</p><button id="btnScanStop">Cancel</button></div>
   <h2>Screens online</h2>
   <div id="screens" class="list"><p class="muted">Looking…</p></div>
   <p class="muted small">Open <b>/play</b> on the Mac, Freestyle or tablet and choose “This is the screen”. Both on the same Wi-Fi.</p>
@@ -26,6 +28,8 @@
     <span id="who"></span>
     <span id="status"></span>
     <button id="btnLayout" title="Change controls">⇄</button>
+    <button id="btnEdit" title="Move buttons">✎</button>
+    <button id="btnSet" title="Settings">⚙</button>
     <button id="btnCenter" title="Re-center tilt" class="hidden">⟲</button>
     <button id="btnMotion" class="hidden">Allow motion</button>
     <button id="btnMenu" title="Menu">☰</button>
@@ -33,9 +37,12 @@
   </div>
   <div id="area"></div>
   <div id="choices" class="hidden"></div>
+  <div id="editbar" class="hidden"><span id="editMsg">Drag a button · tap to pick</span><button id="edSmaller">−</button><button id="edBigger">+</button><button id="edReset">Reset</button><button id="edDone">Done</button></div>
+  <div id="settings" class="hidden page"></div>
   <div id="rotate" class="hidden">↻ Turn the phone</div>
 </div>
 <script src="js/net.js"></script>
+<script src="vendor/jsQR.min.js" defer></script>
 <script src="js/pad.js"></script>
 </body>
 </html>
