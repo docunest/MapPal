@@ -176,6 +176,7 @@ const allPhotos = () => { const mine = new Set(photos.map((p) => p.id)); return 
 
 // ---------- me
 let meMark, located = false;
+let backAt = "";
 function drawMe() {
   const g = info.gps; if (!g || !map) return;
   if (N && !located) { located = true; if (Geo.onRoute(route.pts, [g.lon, g.lat]).off < 3000) { follow = true; map.jumpTo({ zoom: Math.max(map.getZoom(), 15.5) }); sideState(); } }
@@ -183,19 +184,25 @@ function drawMe() {
   meMark.setLngLat([g.lon, g.lat]).addTo(map);
   const el = meMark.getElement(); el.classList.toggle("old", Date.now() - g.t > 60000);
   el.querySelector("u").hidden = info.heading == null; if (info.heading != null) meMark.setRotation(info.heading);
-  if (follow && !scrub) map.easeTo({ center: [g.lon, g.lat], ...(turn && info.heading != null ? { bearing: info.heading } : {}), duration: 700 });
+  // moving the map costs the most battery: only when he has really moved or turned
+  if (follow && !scrub) {
+    const c = map.getCenter(), b = turn && info.heading != null ? info.heading : null, dB = b == null ? 0 : Math.abs(((b - map.getBearing() + 540) % 360) - 180);
+    if (Geo.dist([c.lng, c.lat], [g.lon, g.lat]) > 3 || dB > 8) map.easeTo({ center: [g.lon, g.lat], ...(b != null ? { bearing: b } : {}), duration: 500 });
+  }
   const r = Geo.onRoute(route.pts, [g.lon, g.lat], hint);
   if (r.off < 60) { hint = r.m; wasOnRoute = true; }
   const lost = wasOnRoute && r.off > 90 + (g.acc || 0) && r.off < 5000 && Date.now() - g.t < 120000;
   $("#banner").hidden = !lost;
   if (lost) $("#banner").textContent = `Nutolai nuo maršruto ${km(r.off)}. Eik raudonos linijos link.`;
-  map.getSource("back").setData(FC(lost ? [line([[g.lon, g.lat], r.p])] : []));
+  const way = lost ? g.lon + "," + g.lat : "";
+  if (way !== backAt) { backAt = way; map.getSource("back").setData(FC(lost ? [line([[g.lon, g.lat], r.p])] : [])); }
   info.route = r;
 }
 function chips() {
   const c = [], g = info.gps, fresh = g && Date.now() - g.t < 60000;
   if (N) {
-    c.push(info.recording ? (fresh ? `<span class="chip">🛰️ ±${Math.round(g.acc)} m</span>` : `<span class="chip warn">🛰️ Ieškau palydovų… ${info.sats || 0}</span>`) : `<span class="chip warn">⏸️ Kelias neįrašomas</span>`);
+    if (info.rest) c.push(`<button class="chip" onclick="rest(false)">😴 GPS miega · Pažadinti</button>`);
+    else c.push(info.recording ? (fresh ? `<span class="chip">🛰️ ±${Math.round(g.acc)} m</span>` : `<span class="chip warn">🛰️ Ieškau palydovų… ${info.sats || 0}</span>`) : `<span class="chip warn">⏸️ Kelias neįrašomas</span>`);
     c.push(`<span class="chip ${info.battery < 20 ? "warn" : ""}">🔋 ${info.battery}%</span>`);
     c.push(info.online ? `<span class="chip">🌐 ${info.pending ? "Siunčiu " + info.pending : "Prisijungta"}</span>` : `<span class="chip dim">✈️ Be interneto</span>`);
   } else {
@@ -241,11 +248,14 @@ function layersSheet() {
   $("#body").querySelectorAll("[data-base]").forEach((b) => (b.onclick = () => { layers.base = b.dataset.base; applyLayers(); layersSheet(); }));
   $("#body").querySelectorAll("[data-layer]").forEach((b) => (b.onclick = () => { layers[b.dataset.layer] = !layers[b.dataset.layer]; b.classList.toggle("on"); applyLayers(); }));
 }
+// GPS sleeps until he walks or taps (older app versions have no pause)
+window.rest = (on) => { N.pause(on); info.rest = on ? "asked" : null; chips(); if (on) { close(); popup(`<div class="star">😴</div><h2 style="margin:6px 0">Pauzė</h2><p>GPS miega ir taupo bateriją. Pradėsi eiti – pabus pats.</p><p>Išjunk ekraną šoniniu mygtuku.</p><button class="big" onclick="unpop()">Gerai</button>`); } else if (sheetNow === "more") moreSheet(); };
 function moreSheet() {
   const g = info.gps, ps = allPhotos();
   open("more", `<h2>Daugiau</h2>
   <button class="row" onclick="photosSheet()"><span class="e">🖼️</span><span class="g"><b>Nuotraukos</b><span class="mut">${ps.length}</span></span></button>
   ${N ? `<button class="row ${info.recording ? "on" : ""}" id="mRec"><span class="e">🥾</span><span class="g"><b>Įrašyti mano kelią</b><span class="mut">Veikia ir išjungus ekraną</span></span><span class="sw"></span></button>
+  ${N.pause && info.recording ? `<button class="row ${info.rest ? "on" : ""}" onclick="rest(${!info.rest})"><span class="e">😴</span><span class="g"><b>Pauzė: ilsimės</b><span class="mut">Taupo bateriją, pabunda pradėjus eiti</span></span><span class="sw"></span></button>` : ""}
   <button class="row" id="mSync"><span class="e">🔄</span><span class="g"><b>Siųsti tėvams ir atsinaujinti</b><span class="mut">${info.online ? (info.pending ? `Liko išsiųsti: ${info.pending}` : `Viskas išsiųsta${info.lastSync ? " " + ago(info.lastSync) : ""}`) : `Išsius pats, kai bus Wi-Fi (${info.pending || 0})`}</span></span></button>
   <button class="row" onclick="HikeNative.wifi()"><span class="e">📶</span><span class="g"><b>Wi-Fi</b><span class="mut">${info.online ? "Prisijungta" : "Prisijunk prie tėvų telefono"}</span></span></button>`
   : `<h3>Mano vieta</h3><input id="mWho" placeholder="Tavo vardas" maxlength="20" value="${esc(who)}"><button class="row ${sharing ? "on" : ""}" id="mShare"><span class="e">📍</span><span class="g"><b>Rodyti mane šeimai</b><span class="mut">Kol šis puslapis atidarytas</span></span><span class="sw"></span></button>`}
