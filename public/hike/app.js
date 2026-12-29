@@ -400,14 +400,16 @@ function nextFind() {
 
 // ---------- updates
 function sideState() { $("#bMe").classList.toggle("on", follow); $("#bMe").textContent = follow && turn ? "🧭" : "🎯"; $("#b3d").classList.toggle("on", three); }
-let findsAt = "", nPhotos = -1, othersAt = "";
+let findsAt = "", nPhotos = -1, othersAt = "", othersWas = "";
 function tickNative() {
   info = { ...J(N.info(), info), route: info.route };
   const last = myTrack.length ? myTrack.at(-1)[0] : 0, add = J(N.track(last), []);
   if (add.length) { myTrack.push(...add); drawTracks(); if (sheetNow === "profile" && profTab === "walk" && !scrub) profileSheet(); }
   if (info.photos !== nPhotos) { nPhotos = info.photos; photos = J(N.photos(), []); drawPhotos(); }
   if (info.finds !== findsAt) { findsAt = info.finds; myRows = J(N.finds(), []); setFinds(); }
-  if (info.othersAt !== othersAt) { othersAt = info.othersAt; others = Object.assign({ people: [], points: {}, photos: [], finds: {} }, J(N.others(), {})); drawFound(); drawTracks(); drawPeople(); drawPhotos(); }
+  if (info.othersAt !== othersAt) { othersAt = info.othersAt; others = Object.assign({ people: [], points: {}, photos: [], finds: {} }, J(N.others(), {})); drawPeople();
+    const now = JSON.stringify([others.points, others.finds, others.photos]); if (now !== othersWas) { othersWas = now; drawFound(); drawTracks(); drawPhotos(); }   // a sync with nothing new redraws nothing
+  }
   drawMe(); chips();
   if (info.newPage && !sheetNow && $("#pop").hidden) N.reload();   // a newer page has arrived over Wi-Fi
 }
