@@ -14,7 +14,7 @@ import { listUsers, mintAgentToken, mintLoginLink } from "../infrastructure/acce
 import { createFamilyLink } from "@/domains/grocery";
 import { addedText, addVideos, currentPlan, learningReport, organizeVideos, setPlan, videoLibraryText } from "@/domains/ponas";
 import { agentBookmark, agentFind, agentImport, agentLibrary, agentMinutes, agentRefresh, agentSearch, agentSizes, kinoLink } from "@/domains/kino";
-import { hikeLink, remoteActions, remoteHelp, runRemote } from "@/domains/hike";
+import { hikeFinds, hikeLink, remoteActions, remoteHelp, runRemote } from "@/domains/hike";
 import { appStatusText, camperAppStatus, requestCamperUpdate } from "@/lib/camper/app";
 import { camperLogs, logsText } from "@/lib/camper/logs";
 import { exploreBrief, explorePush, pushSchema, pushText } from "@/lib/explore";
@@ -41,7 +41,7 @@ Car Explore ("index now", "index this area", "find me shops / snacks / places ar
 Films (the owner's filmai.in collection): filmai_find, filmai_search, filmai_library, filmai_bookmark, filmai_set_minutes, filmai_refresh_index; no pull or cost log needed for these.
 Kid tablet videos (curated YouTube in Ponas): video_library, video_add, video_organize; add only what the owner chose.
 Camper wall screen (Z1) app: camper_status (version, online), camper_update (install the newest release now), camper_logs (its log).
-Hike app on the same Z1 (while the kid walks with it): hike_remote (status, screenshot, tap, js, logs, restart …).
+Hike app on the same Z1 (while the kid walks with it): hike_remote (status, screenshot, tap, js, logs, restart …). What he found and photographed: hike_finds, then hike_finds(photo) to see and identify each.
 Access: for the grocery list use issue_grocery_link. When the owner needs to log in, or a new app, agent or device needs access, make it yourself — issue_login_link (list_users for who) or issue_agent_token — and give the owner the clickable URL. Never tell the owner to paste tokens into Vercel or anywhere else.`;
 
 const runId = { type: "string", description: "Pull id (run_…) from get_briefs" };
@@ -117,6 +117,7 @@ const TOOLS: McpTool[] = [
   { name: "issue_kino_link", title: "Make a Kino link", description: "Makes a new device link to the owner's film app Kino (/kino?t=…) and returns the clickable URL, shown once. The owner opens it on the phone and adds it to the Home Screen.", inputSchema: { type: "object", properties: { name: { type: "string", description: "Which device" } } } },
   { name: "issue_hike_link", title: "Make a hike link", description: "Makes a new device link to the family hike map (/hike#t=…): the trail, the kid's Z1 live, finds and photos. Returns the clickable URL, shown once.", inputSchema: { type: "object", properties: { name: { type: "string", description: "Which device" } } } },
   { name: "hike_remote", title: "Z1: control the hike app", description: remoteHelp, inputSchema: { type: "object", properties: { action: { type: "string", enum: ["status", "result", ...remoteActions] }, x: { type: "number", description: "0 = left, 1 = right" }, y: { type: "number", description: "0 = top, 1 = bottom" }, x2: { type: "number" }, y2: { type: "number" }, code: { type: "string", description: "js: the code to run" }, lines: { type: "number", description: "logs: how many, default 200" }, id: { type: "string", description: "result: which command" } }, required: ["action"] } },
+  { name: "hike_finds", title: "Z1: what the kid found", description: "What the kid documented with the hike app: monuments on the campsite map (sculptures, plants, animals, things, each with a photo and a place), plants and animals ticked in Gamta, and other photos. Without photo: the list. With photo: that picture, to look at and identify.", inputSchema: { type: "object", properties: { photo: { type: "string", description: "A photo id from the list" }, days: { type: "number", description: "How far back, default 30" } } }, annotations: { readOnlyHint: true } },
   { name: "camper_status", title: "Z1: app version", description: "The camper's Z1 wall screen: online or not, last seen, installed app version and what its updater says. No readings.", inputSchema: { type: "object", properties: {} }, annotations: { readOnlyHint: true } },
   { name: "camper_update", title: "Z1: update now", description: "Tells the Z1 to check for a new camper app release and install it now. It also does this by itself every 6 hours. Check the result with camper_status.", inputSchema: { type: "object", properties: {} } },
   { name: "camper_logs", title: "Z1: app log", description: "The Z1 camper app's own log, newest lines last: crashes, warnings, what the controller did. Sent every minute while online.", inputSchema: { type: "object", properties: { hours: { type: "number", description: "How far back, default 24" }, errors_only: { type: "boolean", description: "Only warnings, errors and crashes" }, tag: { type: "string", description: "Camper, dictaphone, camper-update, camper-log, AndroidRuntime (crashes) …" }, q: { type: "string", description: "Text to look for" }, limit: { type: "number", description: "≤ 1000, default 200" } } }, annotations: { readOnlyHint: true } },
@@ -292,6 +293,11 @@ export async function callAgentTool(name: string, args: Record<string, unknown>,
       case "hike_remote": {
         const r = await runRemote(args, `agent:${ctx.agent}`);
         const out = textResult(r.text || (r.ok ? "Done." : "Failed."), undefined, !r.ok);
+        if (r.jpeg) out.content.unshift({ type: "image", data: Buffer.from(r.jpeg).toString("base64"), mimeType: "image/jpeg" });
+        return out;
+      }
+      case "hike_finds": {
+        const r = await hikeFinds(args), out = textResult(r.text, undefined, !r.ok);
         if (r.jpeg) out.content.unshift({ type: "image", data: Buffer.from(r.jpeg).toString("base64"), mimeType: "image/jpeg" });
         return out;
       }

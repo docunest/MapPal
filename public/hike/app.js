@@ -121,6 +121,7 @@ function arrowIcon() {
 }
 
 function applyLayers() {
+  if (Camp.on) return Camp.apply();
   for (const l of map.getStyle().layers) {
     const m = l.metadata || {}; let on = true;
     if (m.base) on = layers.base === m.base;
@@ -177,6 +178,7 @@ function drawPeople() {
 let phMarks = [];
 function drawPhotos() {
   phMarks.forEach((m) => m.remove()); phMarks = [];
+  if (Camp.on) return Camp.monuments();
   if (!layers.photos || !map) return;
   for (const p of allPhotos()) if (p.lon != null) {
     const el = document.createElement("img"); el.className = "ph"; el.src = photoUrl(p) + (N && p.local ? "?s=1" : ""); el.onclick = (e) => { e.stopPropagation(); showPhoto(p); };
@@ -202,6 +204,7 @@ function raceBase() {
 const modeButtons = (fn) => `<div class="seg">${[[1, "🚶 Ėjimas"], [2, "🏃 Lenktynės ×2 🪙"], [0, "🐌 Lėtai"]].map(([i, t]) => `<button class="${raceSet.speed === i ? "on" : ""}" onclick="${fn}(${i})">${t}</button>`).join("")}</div>`;
 function raceTick() {
   if (!N) return;
+  if (Camp.on) { $("#race").hidden = $("#bRace").hidden = true; if (rivalMark) { rivalMark.remove(); rivalMark = null; } return; }
   $("#bRace").hidden = false; $("#bRace").textContent = racer().e; $("#bRace").classList.toggle("on", raceSet.on);
   if (!raceSet.on) { $("#race").hidden = true; if (rivalMark) { rivalMark.remove(); rivalMark = null; } if (dash) dashStop(); if (raceDrawn) { raceDrawn = ""; map.getSource("race").setData(FC([])); } return; }
   const today = day(Date.now());
@@ -349,6 +352,7 @@ function drawMe() {
     // the Z1 (2013) draws one picture per step instead of gliding: a glide is some 30 full pictures
     if (N ? Math.hypot(off.x - mid.x, off.y - mid.y) > 24 || dB > 15 : Geo.dist([c.lng, c.lat], to.center) > 3 || dB > 8) N ? map.jumpTo(to) : map.easeTo({ ...to, duration: 500 });
   }
+  if (Camp.on) return Camp.me(g);
   const r = Geo.onRoute(route.pts, [g.lon, g.lat], hint);
   if (r.off < 60) { hint = r.m; wasOnRoute = true; }
   const lost = wasOnRoute && r.off > 90 + (g.acc || 0) && r.off < 5000 && Date.now() - g.t < 120000;
@@ -365,6 +369,7 @@ function drawMe() {
 let cov = null, covN = -1, covAt = 0;
 const covNow = () => { if (!cov || covN > myTrack.length || (covN !== myTrack.length && Date.now() - covAt > 15000)) { covAt = Date.now(); covN = myTrack.length; const t = day(Date.now()); cov = Geo.covered(route.pts, foot("me", myTrack).filter((p) => day(p[0]) === t && p[0] >= (route.mine ? route.from : 0))); } return cov; };
 function chips() {
+  if (Camp.on) { $("#chips").innerHTML = Camp.top(); return; }
   const c = [], g = info.gps, fresh = g && Date.now() - g.t < 60000;
   if (N) {
     if (info.rest) c.push(`<button class="chip" onclick="rest(false)">😴 GPS miega · Pažadinti</button>`);
@@ -386,6 +391,7 @@ function chips() {
     const v = N ? covNow() : null, m = info.route.m;   // turned round: the way home, not the rest of the loop
     c.push(v && v.back ? `<span class="chip">🏠 Iki pradžios ${km(Math.abs(m - v.back[0]))}</span>` : `<span class="chip">🏁 Liko ${km(route.pts.at(-1)[3] - m)}</span>`);
   }
+  if (!Camp.on) c.push('<button class="chip" onclick="Camp.enter(true)">⛺ Stovykla</button>');
   $("#chips").innerHTML = c.join("");
 }
 
@@ -442,8 +448,9 @@ window.rest = (on) => { N.pause(on); info.rest = on ? "asked" : null; chips(); i
 function moreSheet() {
   const g = info.gps, ps = allPhotos();
   open("more", `<h2>Daugiau</h2>
+  ${Camp.on ? '<button class="big" style="margin-bottom:10px" onclick="Camp.leave(true)">🗺️ Didelis žemėlapis</button>' : '<button class="big" style="margin-bottom:10px" onclick="Camp.enter(true)">⛺ Stovykla</button>'}
   <button class="row" onclick="photosSheet()"><span class="e">🖼️</span><span class="g"><b>Nuotraukos</b><span class="mut">${ps.length}</span></span></button>
-  ${N ? `<button class="big" style="margin-bottom:10px" onclick="${info.recording ? "walkEnd()" : "walkGo()"}">${info.recording ? "🏁 Baigti žygį" : "▶️ Pradėti žygį"}</button><button class="row ${info.recording ? "on" : ""}" id="mRec"><span class="e">🥾</span><span class="g"><b>Įrašyti mano kelią</b><span class="mut">Veikia ir išjungus ekraną</span></span><span class="sw"></span></button>
+  ${N ? `<button class="big" ${Camp.on ? "hidden" : ""} style="margin-bottom:10px" onclick="${info.recording ? "walkEnd()" : "walkGo()"}">${info.recording ? "🏁 Baigti žygį" : "▶️ Pradėti žygį"}</button><button class="row ${info.recording ? "on" : ""}" id="mRec"><span class="e">🥾</span><span class="g"><b>Įrašyti mano kelią</b><span class="mut">Veikia ir išjungus ekraną</span></span><span class="sw"></span></button>
   ${N.pause && info.recording ? `<button class="row ${info.rest ? "on" : ""}" onclick="rest(${!info.rest})"><span class="e">😴</span><span class="g"><b>Pauzė: ilsimės</b><span class="mut">Taupo bateriją, pabunda pradėjus eiti</span></span><span class="sw"></span></button>` : ""}
   <button class="row" id="mSync"><span class="e">🔄</span><span class="g"><b>Siųsti tėvams ir atsinaujinti</b><span class="mut">${info.online ? (info.pending ? `Liko išsiųsti: ${info.pending}` : `Viskas išsiųsta${info.lastSync ? " " + ago(info.lastSync) : ""}`) : `Išsius pats, kai bus Wi-Fi (${info.pending || 0})`}</span></span></button>
   <button class="row" onclick="HikeNative.wifi()"><span class="e">📶</span><span class="g"><b>Wi-Fi</b><span class="mut">${info.online ? "Prisijungta" : "Prisijunk prie tėvų telefono"}</span></span></button>`
@@ -539,11 +546,13 @@ function drawProfile(cv, pts, color, here, sel, runs) {
 // screen off); something in nature marked with "Radau!" has its own id "n-…" and its own spot.
 const queue = []; const shown = new Set(store.get("shownFinds", []));
 const isNat = (r) => r[0].startsWith("n-");
-const itemOf = (id) => nature.items.find((x) => x.id === id);
+const itemOf = (id) => nature.items.find((x) => x.id === id) || Camp.item(id);
+const natList = () => Camp.nat || nature;   // in the campsite: what lives by the sea
 const me = () => info.who || who;
 const allRows = () => [...myRows.map((r) => [me(), r]), ...Object.entries(others.finds).filter(([k]) => k !== me()).flatMap(([k, v]) => v.map((r) => [k, r]))].filter(([, r]) => !r[5]);
 const natRows = () => allRows().filter(([, r]) => isNat(r) && itemOf(r[1]));
 function setFinds() {
+  if (Camp.on) setTimeout(() => Camp.on && Camp.monuments(), 0);
   finds = Object.fromEntries((N ? myRows : others.finds.Z1 || []).filter((r) => !isNat(r) && !r[5]).map((r) => [r[0], r[2]]));
   const fresh = Object.keys(finds).filter((id) => !shown.has(id)).sort((a, b) => finds[a] - finds[b]);
   for (const id of fresh) { shown.add(id); if (N) queue.push(id); }
@@ -552,7 +561,7 @@ function setFinds() {
 function drawFound() {
   map.getSource("found").setData(FC(natRows().filter(([, r]) => r[3] != null).map(([k, r]) => { const x = itemOf(r[1]), i = "f-" + x.e; icon(i, x.e, PLAN, "#efe8ff"); return pt([r[3], r[4]], { id: r[0], who: k, i, n: x.n }); })));
 }
-const photoOf = (x) => `/hike/data/nat/${x.id}.jpg`;
+const photoOf = (x) => `/hike/data/${x.c ? "camp/" : ""}nat/${x.id}.jpg`;
 let natGroup = "all";
 // The size of the letters in Gamta, the round aA button goes to the next one, and it is remembered: [name, text] in px
 const ABC = [[25, 23], [33, 28], [40, 34]];
@@ -561,11 +570,12 @@ const abcSet = () => { const r = document.documentElement; r.style.setProperty("
 const abcButton = '<button class="abc" aria-label="Raidžių dydis" onclick="abcNext()">a<b>A</b></button>';
 window.abcNext = () => { abc = (abc + 1) % ABC.length; store.set("abc", abc); abcSet(); };
 function natureSheet() {
-  const n = {}; for (const [, r] of natRows()) n[r[1]] = (n[r[1]] || 0) + 1;
-  const list = nature.items.filter((x) => natGroup === "all" || (natGroup === "mine" ? n[x.id] : x.g === natGroup));
+  const NT = natList(), ids = new Set(NT.items.map((x) => x.id)), n = {}; for (const [, r] of natRows()) if (ids.has(r[1])) n[r[1]] = (n[r[1]] || 0) + 1;
+  if (!["all", "mine"].includes(natGroup) && !NT.groups.some((g) => g.id === natGroup)) natGroup = "all";
+  const list = NT.items.filter((x) => natGroup === "all" || (natGroup === "mine" ? n[x.id] : x.g === natGroup));
   const left = sheetNow === "nature" ? $(".slide").scrollLeft : 0;
-  open("nature", `${abcButton}<h2>🌿 Gamta: ${Object.keys(n).length} iš ${nature.items.length}</h2><p class="mut">Pamatei? Surask paveikslėlį ir spausk „Radau!“. Viršuje – ką lengviausia sutikti.</p>
-  <div class="seg slide"><button data-g="all" class="${natGroup === "all" ? "on" : ""}">Viskas</button><button data-g="mine" class="${natGroup === "mine" ? "on" : ""}">✅ Mano</button>${nature.groups.map((g) => `<button data-g="${g.id}" class="${natGroup === g.id ? "on" : ""}">${g.e} ${esc(g.n)}</button>`).join("")}</div>
+  open("nature", `${abcButton}<h2>🌿 Gamta: ${Object.keys(n).length} iš ${NT.items.length}</h2><p class="mut">Pamatei? Surask paveikslėlį ir spausk „Radau!“. Viršuje – ką lengviausia sutikti.</p>
+  <div class="seg slide"><button data-g="all" class="${natGroup === "all" ? "on" : ""}">Viskas</button><button data-g="mine" class="${natGroup === "mine" ? "on" : ""}">✅ Mano</button>${NT.groups.map((g) => `<button data-g="${g.id}" class="${natGroup === g.id ? "on" : ""}">${g.e} ${esc(g.n)}</button>`).join("")}</div>
   ${list.length ? "" : "<p>Čia dar tuščia.</p>"}<div class="cards">${list.map((x) => `<button onclick="natureCard('${x.id}')"><img loading="lazy" src="${photoOf(x)}">${n[x.id] ? `<em>✅${n[x.id] > 1 ? " " + n[x.id] : ""}</em>` : ""}${x.d ? "<u>⚠️</u>" : ""}<b>${esc(x.n)}</b></button>`).join("")}</div>`);
   abcSet();
   $("#body").querySelectorAll("[data-g]").forEach((b) => (b.onclick = () => { natGroup = b.dataset.g; natureSheet(); }));
@@ -586,7 +596,7 @@ function markFound(x) {
   const g = info.gps, near = g && Date.now() - g.t < 120000, c = map.getCenter(), lon = near ? g.lon : c.lng, lat = near ? g.lat : c.lat;
   if (N) { N.mark(x.id, lon, lat); myRows = J(N.finds(), myRows); }
   else { const t = Date.now(); myRows.push([`n-${x.id}-${t}`, x.id, t, +lon.toFixed(6), +lat.toFixed(6), 0]); keepRows(); }
-  drawFound(); close(); map.easeTo({ center: [lon, lat], zoom: Math.max(map.getZoom(), 15.5) });
+  drawFound(); close(); if (Camp.on) map.easeTo({ center: [lon, lat], zoom: Math.max(map.getZoom(), 18.5) }); else map.easeTo({ center: [lon, lat], zoom: Math.max(map.getZoom(), 15.5) });
   popup(`<div class="star">${x.e}</div><h2 style="margin:6px 0">Radai: ${esc(x.n)}!</h2><p>${near ? "Pažymėta žemėlapyje ten, kur stovi." : "Nėra GPS, todėl pažymėta žemėlapio viduryje."}</p><button class="big" onclick="unpop()">Valio!</button><button class="big alt" onclick="unpop();document.getElementById('bCam').click()">${N ? "📷 Nufotografuoti" : "🖼️ Nuotraukos"}</button>`);
 }
 window.foundCard = (id) => {
@@ -702,11 +712,11 @@ function tickNative() {
   if (info.othersAt !== othersAt) { othersAt = info.othersAt; others = Object.assign({ people: [], points: {}, photos: [], finds: {} }, J(N.others(), {})); drawPeople();
     const now = JSON.stringify([others.points, others.finds, others.photos]); if (now !== othersWas) { othersWas = now; drawFound(); drawTracks(); drawPhotos(); }   // a sync with nothing new redraws nothing
   }
-  if (walkNew && Date.now() - walkAt > 10000) { walkNew = false; drawTracks(); }
-  drawMe(); chips(); raceTick();
-  if (info.ended && info.ended !== store.get("endedSeen", 0) && !info.recording && $("#pop").hidden && !sheetNow) { store.set("endedSeen", info.ended); walkDone(true); }   // the app noticed a car
+  if (walkNew && !Camp.on && Date.now() - walkAt > 10000) { walkNew = false; drawTracks(); }
+  Camp.tick(); drawMe(); chips(); raceTick();
+  if (!Camp.on && info.ended && info.ended !== store.get("endedSeen", 0) && !info.recording && $("#pop").hidden && !sheetNow) { store.set("endedSeen", info.ended); walkDone(true); }   // the app noticed a car
   takeRoute();
-  if (info.newPage && !draw && !pick && !sheetNow && $("#pop").hidden) N.reload();   // a newer page has arrived over Wi-Fi
+  if (info.newPage && !draw && !pick && !Camp.busy && !sheetNow && $("#pop").hidden) N.reload();   // a newer page has arrived over Wi-Fi
 }
 let pulling = false;
 async function pull() {
@@ -724,7 +734,7 @@ async function pull() {
     if (!picked || !pts[viewer]) viewer = pts.Z1 ? "Z1" : Object.keys(pts)[0] || null;
     setFinds(); drawTracks(); drawPeople(); if (s.photos.map((p) => p.id).join() !== nPh) drawPhotos();
     if (sheetNow === "profile" && profTab === "walk" && !scrub) profileSheet();
-    takeRoute();
+    takeRoute(); Camp.tick();
   } catch { info.online = navigator.onLine; } finally { pulling = false; chips(); }
 }
 // my own position in the browser; sent to the family only while "share" is on
@@ -757,6 +767,7 @@ function ground() {
 
 // ---------- tap anything
 function tapped(e) {
+  if (Camp.on) return Camp.tap(e);
   if (draw) return; if (pick) return pickSet([e.lngLat.lng, e.lngLat.lat]);
   const box = [[e.point.x - 14, e.point.y - 14], [e.point.x + 14, e.point.y + 14]], q = (ids) => map.queryRenderedFeatures(box, { layers: ids.filter((i) => map.getLayer(i)) });
   const p = q(["star", "poi", "poi2", "t-place"])[0]; if (p) return placeCard(p.properties.id);
@@ -801,19 +812,20 @@ async function start() {
   map.on("click", tapped);
   map.on("dragstart", () => { follow = false; turn = false; sideState(); });
   follow = false;   // turned on by the first fix near the trail (drawMe)
-  $("#bMe").onclick = () => { if (!info.gps) { watchMe(); return; } if (follow) turn = !turn; else follow = true; if (!turn) map.easeTo({ bearing: 0 }); map.easeTo({ zoom: Math.max(map.getZoom(), 16), padding: { top: 0, bottom: 0, left: 0, right: 0 } }); sideState(); drawMe(); };
-  $("#bRoute").onclick = () => { follow = false; turn = false; sideState(); close(); map.fitBounds(bb, { ...fit, bearing: 0, pitch: three ? 55 : 0 }); };
+  $("#bMe").onclick = () => { if (!info.gps) { watchMe(); return; } if (follow) turn = !turn; else follow = true; map.easeTo({ ...(turn ? {} : { bearing: Camp.bearing }), zoom: Math.max(map.getZoom(), Camp.on ? 18.5 : 16), padding: { top: 0, bottom: 0, left: 0, right: 0 } }); sideState(); drawMe(); };
+  map.on("moveend", () => Camp.keepIn());
+  $("#bRoute").onclick = () => { follow = false; turn = false; sideState(); close(); if (Camp.on) return Camp.fit(); map.fitBounds(bb, { ...fit, bearing: 0, pitch: three ? 55 : 0 }); };
   $("#b3d").onclick = () => { three = !three; map.setTerrain(three ? { source: "dem3", exaggeration: LIFT } : null); ground(); map.easeTo({ pitch: three ? 60 : 0, duration: 800 }); map.once("moveend", ground); sideState(); };
   setInterval(ground, 1500);
-  $("#bLayers").onclick = layersSheet; $("#bFinds").onclick = findsSheet; $("#bProfile").onclick = () => profileSheet(); $("#bNature").onclick = natureSheet; $("#bMore").onclick = moreSheet; $("#close").onclick = close;
-  if (N) $("#bCam").onclick = () => N.camera(); else $("#bCam").onclick = window.photosSheet, $("#bCam").textContent = "🖼️";
+  $("#bLayers").onclick = () => (Camp.on ? Camp.base() : layersSheet()); $("#bFinds").onclick = () => (Camp.on ? Camp.sheet() : findsSheet()); $("#bProfile").onclick = () => (Camp.on ? Camp.pen() : profileSheet()); $("#bNature").onclick = natureSheet; $("#bMore").onclick = moreSheet; $("#close").onclick = close;
+  if (N) $("#bCam").onclick = () => (Camp.on ? Camp.camera() : N.camera()); else $("#bCam").onclick = window.photosSheet, $("#bCam").textContent = "🖼️";
   window.hikeBack = () => { if (!$("#pop").hidden) window.unpop(); else if (sheetNow) close(); };
   sideState();
   drawInput(); $("#bDraw").onclick = drawStart;
   if (N) { dashInit(); $("#race").addEventListener("click", (e) => { if (e.target.closest(".again")) { e.stopImmediatePropagation(); dashAgain(); } }); }
   $("#race").onclick = $("#bRace").onclick = () => raceSheet();
   routeNews();
-  if (N) { tickNative(); N.ready(); if ($("#pop").hidden) raceAsk(); setInterval(() => { if (!document.hidden) tickNative(); }, 1000); }
+  if (N) { tickNative(); N.ready(); if ($("#pop").hidden && !Camp.on && store.get("camp.on", null) === false) raceAsk(); setInterval(() => { if (!document.hidden) tickNative(); }, 1000); }
   else {
     chips(); pull(); setInterval(pull, 15000); setInterval(push, 15000); setInterval(chips, 30000);
     document.addEventListener("visibilitychange", () => { if (!document.hidden) pull(); });

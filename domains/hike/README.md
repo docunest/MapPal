@@ -26,3 +26,8 @@ Access: a link per device, `/hike#t=<token>` (agent tool `issue_hike_link`). Ali
 
 - **Drawn routes** (`public/hike/paths.js`, "✏️" on the map): one finger draws, each stroke is laid on the paths of `map.json`, offline.
   The route is kept on that phone only (`localStorage hike.myRoute`); "Grąžinti pradinį maršrutą" goes back to the marked trail.
+
+- **Campsite mode** (`public/hike/camp.js`, "⛺ Stovykla"): Camping El Pino only. Opens by itself within 230 m, closes beyond 450 m; its own plan,
+  pitches with numbers, gates, toilets, taps, playground; the walk is a coloured pen; a photo becomes a monument. A monument is a find with
+  the item `m-<kind>-<photo id>`, so it needs no table of its own. Agents read them with `hike_finds`. The app's `setFine` turns on finer GPS there.
+  Data: `public/hike/data/camp`, built by `hike/tools/camp` in ANDROID-APPS from the campsite's published plan laid over the IGN aerial photo.
