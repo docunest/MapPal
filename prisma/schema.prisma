@@ -1184,9 +1184,22 @@ model DockDebugCmd {
   output    String?
   image     String? // JPEG, base64 (#screenshot)
   device    String?
+  target    String    @default("car") // DockDevice.name: the only device that gets it
 
   @@index([status, createdAt])
   @@map("mappal_dock_debug")
+}
+
+// The devices that fetch debug commands, each under its own name (lib/dock/devices.ts).
+model DockDevice {
+  id        String   @id // the app's own ID, or "ua:<model>" for builds that don't send one
+  name      String   @unique
+  model     String
+  build     String?
+  createdAt DateTime @default(now())
+  seenAt    DateTime @default(now())
+
+  @@map("mappal_dock_device")
 }
 
 // The car's drive history (Car home's travel map): one row per device and day, or per imported trip
