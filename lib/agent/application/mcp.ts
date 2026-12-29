@@ -14,6 +14,7 @@ import { listUsers, mintAgentToken, mintLoginLink } from "../infrastructure/acce
 import { createFamilyLink } from "@/domains/grocery";
 import { addedText, addVideos, currentPlan, learningReport, organizeVideos, setPlan, videoLibraryText } from "@/domains/ponas";
 import { agentBookmark, agentFind, agentImport, agentLibrary, agentMinutes, agentRefresh, agentSearch, agentSizes, kinoLink } from "@/domains/kino";
+import { hikeLink } from "@/domains/hike";
 import { appStatusText, camperAppStatus, requestCamperUpdate } from "@/lib/camper/app";
 import { camperLogs, logsText } from "@/lib/camper/logs";
 import { exploreBrief, explorePush, pushSchema, pushText } from "@/lib/explore";
@@ -113,6 +114,7 @@ const TOOLS: McpTool[] = [
   { name: "filmai_set_minutes", title: "Films: lengths", description: "Saves how long titles are, in minutes: the whole film, or one typical episode of a series. Kino filters by it. Use your own knowledge for titles filmai_library shows as 'length ?'; filmai.in's runtime replaces it when the owner opens a title. Up to 500 at once.", inputSchema: { type: "object", properties: { items: { type: "array", items: { type: "object", properties: { id: { type: "string", description: "m… or s… id" }, minutes: { type: "number", description: "Film length, or one episode" } }, required: ["id", "minutes"] } } }, required: ["items"] } },
   { name: "filmai_sizes", title: "Films: file sizes", description: "For the collector script (domains/kino/README.md): saves file sizes and answers which titles to look up next.", inputSchema: { type: "object", properties: { rows: { type: "array", items: { type: "object" } }, limit: { type: "number", description: "How many next ids, ≤ 200" } } } },
   { name: "issue_kino_link", title: "Make a Kino link", description: "Makes a new device link to the owner's film app Kino (/kino?t=…) and returns the clickable URL, shown once. The owner opens it on the phone and adds it to the Home Screen.", inputSchema: { type: "object", properties: { name: { type: "string", description: "Which device" } } } },
+  { name: "issue_hike_link", title: "Make a hike link", description: "Makes a new device link to the family hike map (/hike#t=…): the trail, the kid's Z1 live, finds and photos. Returns the clickable URL, shown once.", inputSchema: { type: "object", properties: { name: { type: "string", description: "Which device" } } } },
   { name: "camper_status", title: "Z1: app version", description: "The camper's Z1 wall screen: online or not, last seen, installed app version and what its updater says. No readings.", inputSchema: { type: "object", properties: {} }, annotations: { readOnlyHint: true } },
   { name: "camper_update", title: "Z1: update now", description: "Tells the Z1 to check for a new camper app release and install it now. It also does this by itself every 6 hours. Check the result with camper_status.", inputSchema: { type: "object", properties: {} } },
   { name: "camper_logs", title: "Z1: app log", description: "The Z1 camper app's own log, newest lines last: crashes, warnings, what the controller did. Sent every minute while online.", inputSchema: { type: "object", properties: { hours: { type: "number", description: "How far back, default 24" }, errors_only: { type: "boolean", description: "Only warnings, errors and crashes" }, tag: { type: "string", description: "Camper, dictaphone, camper-update, camper-log, AndroidRuntime (crashes) …" }, q: { type: "string", description: "Text to look for" }, limit: { type: "number", description: "≤ 1000, default 200" } } }, annotations: { readOnlyHint: true } },
@@ -280,6 +282,10 @@ export async function callAgentTool(name: string, args: Record<string, unknown>,
       case "issue_kino_link": {
         const r = await kinoLink(typeof args.name === "string" ? args.name : "", ctx.baseUrl);
         return textResult(`Kino link "${r.name}" (shown once; open it on the phone in Safari, then Share → Add to Home Screen):\n${r.url}`, r);
+      }
+      case "issue_hike_link": {
+        const r = await hikeLink(typeof args.name === "string" ? args.name : "", ctx.baseUrl);
+        return textResult(`Hike link "${r.name}" (shown once; open it on the phone, then Share → Add to Home Screen):\n${r.url}`, r);
       }
       case "camper_status": {
         const r = await camperAppStatus();

@@ -1409,3 +1409,63 @@ model PlaySignal {
   @@index([toId, id])
   @@map("play_signal")
 }
+
+// Hike (domains/hike): the kid's Z1 on a walk and the family's phones. t = epoch ms from the device.
+model HikePerson {
+  who    String   @id
+  seenAt DateTime @default(now()) @map("seen_at")
+  t      BigInt?
+  lon    Float?
+  lat    Float?
+  acc    Float?
+  state  Json     @default("{}")
+
+  @@map("hike_person")
+}
+
+model HikePoint {
+  who String
+  t   BigInt
+  lon Float
+  lat Float
+  alt Float?
+  acc Float?
+
+  @@id([who, t])
+  @@map("hike_point")
+}
+
+model HikeFind {
+  who  String
+  id   String
+  item String
+  t    BigInt
+  lon  Float?
+  lat  Float?
+  gone Boolean @default(false)
+
+  @@id([who, id])
+  @@map("hike_find")
+}
+
+model HikePhoto {
+  id   String @id
+  who  String
+  t    BigInt
+  lon  Float?
+  lat  Float?
+  kind String
+  jpeg Bytes
+
+  @@map("hike_photo")
+}
+
+model HikeLink {
+  id        String    @id @default(cuid())
+  name      String
+  tokenHash String    @unique @map("token_hash")
+  createdAt DateTime  @default(now()) @map("created_at")
+  revokedAt DateTime? @map("revoked_at")
+
+  @@map("hike_link")
+}

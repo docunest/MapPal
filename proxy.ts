@@ -43,6 +43,9 @@ export default auth((req) => {
   // Kino (domains/kino/infrastructure/links.ts): the page is a shell; its API checks the device link itself.
   const isKino = req.nextUrl.pathname === "/kino" || req.nextUrl.pathname.startsWith("/api/kino/");
 
+  // Hike (domains/hike/infrastructure/links.ts): the page and its map files (public/hike) are a shell; its API checks the device link itself.
+  const isHike = req.nextUrl.pathname === "/hike" || req.nextUrl.pathname.startsWith("/hike/") || req.nextUrl.pathname.startsWith("/api/hike/");
+
   // Agent MCP connector (lib/agent/infrastructure/auth.ts): per-agent token in the URL.
   const isAgentMcp = req.nextUrl.pathname.startsWith("/api/agent/mcp/") || req.nextUrl.pathname.startsWith("/api/agent/v1/");
 
@@ -53,7 +56,7 @@ export default auth((req) => {
   // trusted devices on the family Wi-Fi, no token (it must also run in the Ponas and Reelbox apps).
   const isPlay = req.nextUrl.pathname === "/play" || req.nextUrl.pathname.startsWith("/play/") || req.nextUrl.pathname.startsWith("/api/play/");
 
-  if (isPlay || isAuthApi || isAdminApi || isMagicLogin || isHealth || isDockApi || isCamper || isPosition ||isCarPage || isGrocery || isReading || isPonas || isDictaphone || isKino || isAgentMcp || isLoginPage) return NextResponse.next();
+  if (isPlay || isAuthApi || isAdminApi || isMagicLogin || isHealth || isDockApi || isCamper || isPosition ||isCarPage || isGrocery || isReading || isPonas || isDictaphone || isKino || isHike || isAgentMcp || isLoginPage) return NextResponse.next();
 
   if (!isLoggedIn) {
     const loginUrl = new URL("/login", req.nextUrl.origin);
