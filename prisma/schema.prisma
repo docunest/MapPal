@@ -1470,6 +1470,16 @@ model HikeLink {
   @@map("hike_link")
 }
 
+/// The route a parent drew on a phone, for everybody's map: one row, pts null = the marked trail.
+model HikeRoute {
+  id     String   @id
+  sentBy String   @map("sent_by")
+  sentAt DateTime @default(now()) @map("sent_at")
+  pts    Json?
+
+  @@map("hike_route")
+}
+
 /// Remote control of the hike app on the Z1 (agent tool hike_remote); kept 7 days.
 model HikeCommand {
   id        String    @id @default(cuid())

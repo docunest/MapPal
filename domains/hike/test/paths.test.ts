@@ -35,3 +35,9 @@ test("a drawn route never races at the bridges, whichever way and however often 
   for (const s of pl.secs) if (pts.some((q) => q[3] >= s.m0 && q[3] <= s.m1 && dist(q, bridge) < 40)) { passed++; assert.ok(s.there.care && s.back.care); }
   assert.ok(passed >= 2); assert.ok(pl.secs.some((s: { there: { care: boolean } }) => !s.there.care));
 });
+test("a sent route is checked before it is kept", async () => {
+  const { parseRoute } = await import("../domain/sync");
+  assert.deepEqual(parseRoute({ who: "Mama", pts: [[-3.5123456, 37.1], [-3.5, 37.2]] }), { who: "Mama", pts: [[-3.51235, 37.1], [-3.5, 37.2]] });
+  assert.deepEqual(parseRoute({ who: "", pts: null }), { who: "Telefonas", pts: null });
+  for (const pts of [undefined, [], [[1, 2]], [[1, 2], ["a", 2]], [[1, 2], [1, NaN]], [[1, 2], [1, 95]], Array(5001).fill([1, 2])]) assert.equal(parseRoute({ who: "A", pts }), null);
+});

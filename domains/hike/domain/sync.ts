@@ -45,3 +45,17 @@ export function parseSince(raw: string | null): Record<string, number> {
     return Object.fromEntries(Object.entries(o ?? {}).slice(0, 20).flatMap(([k, v]) => (typeof v === "number" && Number.isFinite(v) ? [[k, v]] : [])));
   } catch { return {}; }
 }
+
+/** { who, pts: [[lon, lat]…] | null } → checked, rounded to a metre; null when it is not a line on land here. */
+export function parseRoute(body: unknown): { who: string; pts: [number, number][] | null } | null {
+  if (!body || typeof body !== "object") return null;
+  const { who, pts } = body as { who?: unknown; pts?: unknown }, name = cleanWho(who) || "Telefonas";
+  if (pts === null) return { who: name, pts: null };
+  if (!Array.isArray(pts) || pts.length < 2 || pts.length > 5000) return null;
+  const out: [number, number][] = [];
+  for (const p of pts) {
+    if (!Array.isArray(p) || typeof p[0] !== "number" || typeof p[1] !== "number" || !(Math.abs(p[0]) <= 180) || !(Math.abs(p[1]) <= 90)) return null;
+    out.push([+p[0].toFixed(5), +p[1].toFixed(5)]);
+  }
+  return { who: name, pts: out };
+}

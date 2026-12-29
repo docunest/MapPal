@@ -280,6 +280,8 @@ function chips() {
     else if (p) c.push(`<button class="chip" onclick="person('${esc(p.who)}')">🧒 ${esc(p.who)} · ${p.t ? ago(p.t) : "vietos dar nėra"}${p.battery != null ? ` · 🔋 ${p.battery}%` : ""}</button>`);
     else c.push('<span class="chip dim">🧒 Z1 dar nieko neatsiuntė</span>');
     if (!info.online) c.push('<span class="chip dim">✈️ Be interneto</span>');
+    const sent = store.get("routeSent", 0), z = others.people.find((x) => x.who === "Z1");   // the route sent from here: has the Z1 synced since?
+    if (sent && others.route?.at === sent) c.push(z && z.seen > sent ? '<span class="chip">✅ Z1 gavo kelią</span>' : '<span class="chip warn">📲 Kelias laukia Z1</span>');
     if (sharing) c.push('<span class="chip">📍 Daliniesi vieta</span>');
   }
   if (fresh && info.route && info.route.off < 60) {
@@ -521,8 +523,9 @@ function drawShow() {
   map.getSource("drawn").setData(FC(r ? Geo.heightLines(r.pts, r.min, Math.max(r.max, r.min + 60)).map((x) => line(x.pts, { c: x.c })) : []));
   $("#draw").innerHTML = `<div class="say">${!pathNet ? "Ruošiu takus…" : r ? `✏️ ${km(r.km * 1000)} · ↑ ${r.up} m · ↓ ${r.down} m · apie ${hm(((r.km * 1000) / 2000 + r.up / 400) * 3600e3)}` : esc(draw.say)}</div>
     ${r && draw.say ? `<div class="mut" style="margin:0 2px 8px">${esc(draw.say)}</div>` : ""}${hard > 20 ? `<div class="warn">⚠️ ${km(hard)} sunkaus tako (raudonas žemėlapyje). Su vaiku geriau rinkis kitą.</div>` : ""}
-    <div class="row2"><button class="big alt" onclick="drawBack()">✕</button><button class="big alt" onclick="drawUndo()" ${draw.parts.length ? "" : "disabled"}>↩️ Atgal</button><button class="big" style="flex:2" onclick="drawGo()" ${r ? "" : "disabled"}>🥾 Eisim čia!</button></div>
-    ${route.mine && !r ? `<button class="big alt" onclick="drawOld()">🏁 Grąžinti pradinį maršrutą</button>` : ""}`;
+    <div class="row2"><button class="big alt" onclick="drawBack()">✕</button><button class="big alt" onclick="drawUndo()" ${draw.parts.length ? "" : "disabled"}>↩️ Atgal</button><button class="big" style="flex:2" onclick="${N || !token ? "drawGo()" : "drawSend()"}" ${r ? "" : "disabled"}>${N || !token ? "🥾 Eisim čia!" : "📲 Siųsti į Z1"}</button></div>
+    ${!N && token && r ? `<button class="big alt" onclick="drawGo()">🥾 Tik šiame telefone</button>` : ""}
+    ${route.mine && !r ? `<button class="big alt" onclick="drawOld()">🏁 Grąžinti pradinį maršrutą${N || !token ? "" : " (ir Z1)"}</button>` : ""}`;
 }
 window.drawBack = () => drawEnd();
 window.drawUndo = () => { draw.parts.pop(); draw.say = draw.parts.length ? "" : "Pirštu nupiešk, kur nori eiti."; drawShow(); };
@@ -533,7 +536,7 @@ function drawStroke(s) {
   const end = drawnLine().at(-1), sl = slack(), more = end ? [end, ...s] : s;   // the next stroke goes on from where the last one ended
   const f = Paths.follow(pathNet, more, sl);
   if (!f || f.metres < 30) { draw.say = "Čia tako nėra. Pieškite palei taką ar kelią."; return drawShow(); }
-  draw.parts.push(f); draw.say = f.cut ? "Toliau tako nėra, todėl kelias baigiasi čia. Galite piešti toliau." : "Galite piešti toliau arba spausti „Eisim čia!“."; drawShow();
+  draw.parts.push(f); draw.say = f.cut ? "Toliau tako nėra, todėl kelias baigiasi čia. Galite piešti toliau." : "Galite piešti toliau arba patvirtinti."; drawShow();
 }
 function drawInput() {
   map.addSource("drawn", { type: "geojson", data: FC([]) }); map.addSource("stroke", { type: "geojson", data: FC([]) });
@@ -551,7 +554,26 @@ function drawInput() {
 /** The coins of today stay: the race on the new route starts with them, and counts only from now on. */
 function drawSave(r) { store.set(ROUTE, { ...(r || {}), from: Date.now(), base: { day: day(Date.now()), coins: race ? race.coins : routeState?.base?.day === day(Date.now()) ? routeState.base.coins : 0 } }); location.reload(); }
 window.drawGo = () => { if (draw.route) drawSave(draw.route); };
-window.drawOld = () => drawSave(null);
+window.drawOld = () => (N || !token ? drawSave(null) : sendRoute(null));
+/** From a parent's phone: to the Z1 and the other phones. They get it with their next sync; here it is taken at once. */
+window.drawSend = () => { if (draw.route) sendRoute(drawnLine(), draw.route); };
+async function sendRoute(pts, r = null) {
+  $("#draw").querySelectorAll("button").forEach((b) => (b.disabled = true));
+  try {
+    const a = await api("route-to-z1", { method: "POST", body: JSON.stringify({ who, pts }) }); if (!a.ok) throw new Error(a.status);
+    const { at } = await a.json(); store.set("routeSeen", at); store.set("routeSent", at); drawSave(r);
+  } catch { if (draw) { draw.say = "Nepavyko išsiųsti: nėra interneto. Pabandyk dar kartą."; drawShow(); } }
+}
+/** A route somebody sent: taken when nothing is open, then the page starts again with it and says whose it is. */
+function takeRoute() {
+  const r = others.route; if (!r || r.at <= store.get("routeSeen", 0) || draw || sheetNow || !$("#pop").hidden) return;
+  const next = r.pts && r.pts.length > 1 ? makeRoute(r.pts) : null;
+  store.set("routeSeen", r.at); store.set("routeNews", { by: r.by, km: next && next.km, up: next && next.up }); drawSave(next);
+}
+function routeNews() {
+  const n = store.get("routeNews", null); if (!n) return; store.set("routeNews", null);
+  popup(`<div class="star">📬</div><h2 style="margin:6px 0">${n.km ? "Naujas kelias!" : "Grįžtam į pradinį maršrutą"}</h2><p>${esc(n.by)} ${n.km ? `atsiuntė kelią: ${km(n.km * 1000)}, ↑ ${n.up} m.` : "grąžino pradinį maršrutą."}</p><button class="big" onclick="unpop()">Eisim!</button>`);
+}
 
 // ---------- updates
 function sideState() { $("#bMe").classList.toggle("on", follow); $("#bMe").textContent = follow && turn ? "🧭" : "🎯"; $("#b3d").classList.toggle("on", three); }
@@ -566,6 +588,7 @@ function tickNative() {
     const now = JSON.stringify([others.points, others.finds, others.photos]); if (now !== othersWas) { othersWas = now; drawFound(); drawTracks(); drawPhotos(); }   // a sync with nothing new redraws nothing
   }
   drawMe(); chips(); raceTick();
+  takeRoute();
   if (info.newPage && !draw && !sheetNow && $("#pop").hidden) N.reload();   // a newer page has arrived over Wi-Fi
 }
 let pulling = false;
@@ -580,10 +603,11 @@ async function pull() {
     const s = await r.json(), there = new Set(s.people.map((p) => p.who)), pts = Object.fromEntries(Object.entries(others.points).filter(([k]) => there.has(k)));   // a person removed on the server goes here too
     for (const [k, v] of Object.entries(s.points)) pts[k] = [...(pts[k] || []), ...v];
     const nPh = others.photos.map((p) => p.id).join();
-    others = { people: s.people, photos: s.photos, finds: s.finds, points: pts }; store.set("others", others);
+    others = { people: s.people, photos: s.photos, finds: s.finds, points: pts, route: s.route }; store.set("others", others);
     if (!picked || !pts[viewer]) viewer = pts.Z1 ? "Z1" : Object.keys(pts)[0] || null;
     setFinds(); drawTracks(); drawPeople(); if (s.photos.map((p) => p.id).join() !== nPh) drawPhotos();
     if (sheetNow === "profile" && profTab === "walk" && !scrub) profileSheet();
+    takeRoute();
   } catch { info.online = navigator.onLine; } finally { pulling = false; chips(); }
 }
 // my own position in the browser; sent to the family only while "share" is on
@@ -670,7 +694,8 @@ async function start() {
   sideState();
   drawInput(); $("#bDraw").onclick = drawStart;
   $("#race").onclick = $("#bRace").onclick = () => raceSheet();
-  if (N) { tickNative(); N.ready(); raceAsk(); setInterval(() => { if (!document.hidden) tickNative(); }, 1000); }
+  routeNews();
+  if (N) { tickNative(); N.ready(); if ($("#pop").hidden) raceAsk(); setInterval(() => { if (!document.hidden) tickNative(); }, 1000); }
   else {
     chips(); pull(); setInterval(pull, 15000); setInterval(push, 15000); setInterval(chips, 30000);
     document.addEventListener("visibilitychange", () => { if (!document.hidden) pull(); });

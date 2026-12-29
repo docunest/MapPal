@@ -1,4 +1,5 @@
 // All reads and writes of the hike_* tables.
+import { Prisma } from "@prisma/client";
 import { prisma } from "@/lib/db";
 import type { Find, Point, SyncInput } from "../domain/sync";
 
@@ -39,4 +40,14 @@ export async function tableAnswers() { try { return { ok: true, points: await pr
 export async function forget(who: string) {
   const [points, found, pics] = await prisma.$transaction([prisma.hikePoint.deleteMany({ where: { who } }), prisma.hikeFind.deleteMany({ where: { who } }), prisma.hikePhoto.deleteMany({ where: { who } }), prisma.hikePerson.deleteMany({ where: { who } })]);
   return { points: points.count, finds: found.count, photos: pics.count };
+}
+
+/** The last sent route, for a day: { at, by, pts }. */
+export async function route() {
+  const r = await prisma.hikeRoute.findUnique({ where: { id: "family" } });
+  return r && Date.now() - r.sentAt.getTime() < 86_400_000 ? { at: r.sentAt.getTime(), by: r.sentBy, pts: r.pts } : null;
+}
+export async function saveRoute(sentBy: string, pts: [number, number][] | null) {
+  const data = { sentBy, sentAt: new Date(), pts: pts ?? Prisma.DbNull };
+  return (await prisma.hikeRoute.upsert({ where: { id: "family" }, create: { id: "family", ...data }, update: data })).sentAt.getTime();
 }

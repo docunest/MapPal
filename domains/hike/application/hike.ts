@@ -1,4 +1,4 @@
-import { cleanId, cleanWho, parsePoint, parseSince, parseSync } from "../domain/sync";
+import { cleanId, cleanWho, parsePoint, parseRoute, parseSince, parseSync } from "../domain/sync";
 import { BadRequest } from "../infrastructure/http";
 import { createLink } from "../infrastructure/links";
 import * as repo from "../infrastructure/repo";
@@ -8,10 +8,10 @@ const DAY = 86_400_000;
 const MAX_PHOTOS = 1500; // small copies (~150 KB) in the free database; the originals stay on the Z1
 
 async function family(since: Record<string, number>, skip?: string, days = 30) {
-  const [people, finds, photos] = await Promise.all([repo.people(), repo.finds(), repo.photos()]);
+  const [people, finds, photos, route] = await Promise.all([repo.people(), repo.finds(), repo.photos(), repo.route()]);
   const from = Date.now() - days * DAY;
   const points = Object.fromEntries(await Promise.all(people.filter((p) => p.who !== skip).map(async (p) => [p.who, await repo.pointsOf(p.who, Math.max(from, since[p.who] ?? 0))] as const)));
-  return { now: Date.now(), people, points, finds, photos };
+  return { now: Date.now(), people, points, finds, photos, route };
 }
 
 /** A device sends what it collected and gets back where the others are. */
@@ -24,6 +24,13 @@ export async function sync(body: unknown) {
   return (body as { remote?: unknown }).remote === true ? { ...out, commands: await waiting() } : out;
 }
 export const state = (url: string) => family(parseSince(new URL(url).searchParams.get("since")));
+
+/** A route drawn on a phone → everybody's map, the Z1's too (it comes with its next sync). pts null = back to the marked trail. */
+export async function sendRoute(body: unknown) {
+  const r = parseRoute(body);
+  if (!r) throw new BadRequest("a line of 2-5000 points is needed");
+  return { ok: true, at: await repo.saveRoute(r.who, r.pts) };
+}
 
 export async function forget(url: string) {
   const who = cleanWho(new URL(url).searchParams.get("who"));
