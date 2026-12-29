@@ -48,8 +48,16 @@ test("a race to a chosen finish: along paths, waits at the bridges, one winner",
   let m = 0; const pts = f.pts.map((p: P, i: number) => { if (i) m += dist(p, f.pts[i - 1]); return [p[0], p[1], 900, m]; }), T = Race.pace(pts, 2), par = T.at(-1);
   assert.ok(Math.abs(par - m / (2 / 3.6)) < 5);
   const walk = (kmh: number, danger: P[], stop = 0) => { const s = Race.dashStart(0); let t = 0; for (const p of pts) { t = (p[3] / (kmh / 3.6)) * 1000 + (p[3] > m / 2 ? stop : 0) + 1; Race.dashStep(pts, s, [t, p[0], p[1], null, 5], danger); } return s; };
-  const won = (s: { end: number }) => Race.dashRival(pts, T, s, s.end) < m;
+  const won = (s: { end: number }) => Race.dashWon(T, s);
   const fast = walk(3, []); assert.ok(fast.end && won(fast)); assert.ok(!won(walk(1.5, []))); assert.ok(!won(walk(3, [], 1200e3)));
   const mid = pts.filter((p: P) => Math.abs(p[3] - m / 2) < 60); assert.ok(won(walk(3, mid, 1200e3)));   // twenty minutes at the bridge cost nothing
-  const s = Race.dashStart(0); assert.equal(Race.dashRival(pts, T, s, 20e3), 0); const r = Race.dashRival(pts, T, s, 325e3); assert.ok(Math.abs(r - 300 * (2 / 3.6)) < 5); assert.equal(Race.dashRival(pts, T, s, 9e9), m);
+  const s = Race.dashStart(0); assert.ok(Race.dashRival(pts, T, s, 5e3) > 2, "moves at once"); const r = Race.dashRival(pts, T, s, 300e3); assert.ok(Math.abs(r - 300 * (2 / 3.6)) < 5); assert.equal(Race.dashRival(pts, T, s, 9e9), m);
+  const F = Race.dashSpeed(pts, T, s, 300e3, 5); assert.ok(Math.abs(Race.dashRival(pts, F, s, 300e3) - r) < 1, "no jump"); assert.ok(Math.abs(Race.dashRival(pts, F, s, 360e3) - r - 60 * (5 / 3.6)) < 8);
+});
+
+test("the other one always moves, except in the gorge; race mode is faster and pays double", () => {
+  const walk = Race.plan(trail, places.pois, places.cats, Race.SPEEDS[1]), run = Race.plan(trail, places.pois, places.cats, Race.SPEEDS[2]);
+  walk.secs.forEach((s: { L: number; there: { par: number; wait: boolean } }, i: number) => { if (s.there.wait) return; const v = (s.L / s.there.par) * 3.6; assert.ok(v > 0.7, `section ${i}: ${v} km/h`); assert.ok(run.secs[i].there.par < s.there.par); });
+  assert.ok(walk.secs.some((s: { there: { care: boolean; wait: boolean } }) => s.there.care && !s.there.wait));
+  assert.equal(run.cps[5].worth, walk.cps[5].worth * 2);
 });

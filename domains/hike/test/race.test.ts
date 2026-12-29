@@ -8,7 +8,7 @@ const root = path.join(__dirname, "..", "..", "..", "public", "hike");
 const Race = createRequire(__filename)(path.join(root, "race.js"));
 const pts: number[][] = JSON.parse(readFileSync(path.join(root, "data/route.json"), "utf8")).pts;
 const { pois, cats } = JSON.parse(readFileSync(path.join(root, "data/places.json"), "utf8"));
-const plan = Race.plan(pts, pois, cats, Race.SPEEDS[1]), len = plan.len;
+const plan = Race.plan(pts, pois, cats, Race.SPEEDS[0]), len = plan.len;
 
 // Walks from a to b (m) at km/h, a position every 10 s with GPS wobble; stops = [[at m, seconds]].
 function walk(a: number, b: number, kmh: number, stops: number[][] = [], t0 = 1.8e12, s = Race.start(), wobble = 6) {

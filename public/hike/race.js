@@ -4,8 +4,9 @@
 // Everything is worked out from the recorded track, so it also counts with the screen off. Pure rules, no DOM (tests use them too).
 (function (root) {
   const Geo = typeof module !== "undefined" && module.exports ? require("./geo.js") : root.Geo;
-  const GRACE = 25, LOOK = 120, GAP = 55, NEAR = 35;  // s for a late GPS; s to look at a place he has just reached; m between small flags; m between places
-  const SPEEDS = [1.5, 2, 2.6];                       // km/h on the flat: a snail, a pensioner, a brisk pensioner
+  const GRACE = 10, GAP = 55, NEAR = 35;  // s for a late GPS; m between small flags; m between places
+  const SPEEDS = [2, 3, 5], RUN = 4;               // km/h on the flat: slow, walk, race (from RUN up: coins count double)
+  const look = (kmh) => (kmh >= RUN ? 10 : 45);       // s to look at a place he has just reached
   // Between these the path has hanging bridges, ledges and cliffs: nobody races there, coins for walking with care.
   const CARE = ["tiltas1", "tiltas2", "tiltas3", "uzdanga", "laipiotojai", "urvas", "hundideros", "brasta", "azuelas"];
   const DULL = ["parking", "bus", "food", "shop", "sleep", "place", "climb", "house"];
@@ -36,9 +37,11 @@
     const secs = cps.slice(1).map((b, i) => {
       const a = cps[i], L = b.m - a.m, mid = (a.m + b.m) / 2, h = Math.max(50, L / 2), slope = (ele(mid + h) - ele(mid - h)) / (Math.min(len, mid + h) - Math.max(0, mid - h));
       // he looks at the place he has just reached: that time is his
-      const one = (s, left) => ({ par: L / (v * effort(s)) + GRACE + (left.worth === 3 ? LOOK : left.worth === 2 ? LOOK / 3 : 0), care: (danger ? inside(a.m, b.m) : care.length > 0 && b.m > c0 && a.m < c1) || s < -0.15 });
+      const wait = danger ? inside(a.m, b.m) : care.length > 0 && b.m > c0 && a.m < c1;   // the gorge: the other one waits. Steep down: he walks on, but the coin is the kid's however slow
+      const one = (s, left) => ({ par: L / (v * effort(s)) + GRACE + (left.id && left.n ? look(kmh) : 0), wait, care: wait || s < -0.15 });
       return { m0: a.m, m1: b.m, L, slope, there: one(slope, a), back: one(-slope, b) };
     });
+    if (kmh >= RUN) for (const c of cps) c.worth *= 2;
     return { pts, len, cps, secs };
   }
   const start = () => ({ m: null, t: 0, dir: 0, from: 0, at: 0, got: {}, coins: 0, last: null });
@@ -49,7 +52,7 @@
   function now(pl, s) {
     if (!s.dir || s.m == null) return null;
     const i = idx(pl, s.from, s.dir), c = pl.secs[i], r = s.dir > 0 ? c.there : c.back, to = end(pl, s), part = Math.abs(to - s.from) / c.L, goal = pl.cps[s.dir > 0 ? i + 1 : i];
-    return { i, care: r.care, goal, slope: c.slope * s.dir, from: s.from, to, part, par: r.par * part, at: s.at };
+    return { i, care: r.care, wait: r.wait, goal, slope: c.slope * s.dir, from: s.from, to, part, par: r.par * part, at: s.at };
   }
   /** One recorded position [t, lon, lat, alt, acc]. */
   function step(pl, s, p) {
@@ -108,13 +111,20 @@
     if (Geo.dist(at, pts[pts.length - 1]) < 25 + Math.min(20, p[4] || 0)) { s.end = p[0]; s.m = pts[pts.length - 1][3]; }
     return s;
   }
-  const dashTime = (s, now) => Math.max(0, ((s.end || now) - s.start - s.pause - (s.care && !s.end ? now - s.lastT : 0)) / 1000 - GRACE);
+  const dashTime = (s, now) => Math.max(0, ((s.end || now) - s.start - s.pause - (s.care && !s.end ? now - s.lastT : 0)) / 1000);
   /** Where the other one is, metres from the start. */
   function dashRival(pts, T, s, now) {
     const t = dashTime(s, now); if (t >= T[T.length - 1]) return pts[pts.length - 1][3];
     let i = 1; while (T[i] < t) i++; return pts[i - 1][3] + ((pts[i][3] - pts[i - 1][3]) * (t - T[i - 1])) / (T[i] - T[i - 1] || 1);
   }
-  const dashWorth = (m) => Math.max(3, Math.min(40, Math.round(m / 50)));
-  const api = { pace, dashStart, dashStep, dashTime, dashRival, dashWorth, zone, SPEEDS, RACERS, effort, plan, start, step, now, rival, kid, place, piece };
+  /** First at the finish? A late GPS is forgiven. */
+  const dashWon = (T, s) => dashTime(s, s.end) <= T[T.length - 1] + GRACE + 5;
+  /** Another speed in the middle of a race: he goes on from where he is. */
+  const dashSpeed = (pts, T, s, now, kmh) => {
+    const r = dashRival(pts, T, s, now), N = pace(pts, kmh); let i = 1; while (i < pts.length - 1 && pts[i][3] < r) i++;
+    const t = N[i - 1] + ((N[i] - N[i - 1]) * (r - pts[i - 1][3])) / (pts[i][3] - pts[i - 1][3] || 1); s.pause += (dashTime(s, now) - t) * 1000; return N;
+  };
+  const dashWorth = (m, kmh) => Math.max(3, Math.min(40, Math.round(m / 50))) * (kmh >= RUN ? 2 : 1);
+  const api = { pace, dashStart, dashStep, dashTime, dashRival, dashWon, dashSpeed, dashWorth, zone, SPEEDS, RACERS, effort, plan, start, step, now, rival, kid, place, piece };
   if (typeof module !== "undefined" && module.exports) module.exports = api; else root.Race = api;
 })(typeof self !== "undefined" ? self : this);

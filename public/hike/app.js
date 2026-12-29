@@ -187,14 +187,25 @@ const allPhotos = () => { const mine = new Set(photos.map((p) => p.id)); return 
 let racePlan = null, race = null, raceN = 0, raceDay = "", rivalMark = null, raceSaid = "", raceUntil = 0, raceDrawn = "", raceKey = "";
 const raceSet = Object.assign({ on: false, who: "", speed: 1, best: 0, asked: false }, store.get("race", {})), keepRace = () => store.set("race", raceSet);
 const racer = () => Race.RACERS.find((r) => r.id === raceSet.who) || Race.RACERS[0];
+const kmh = () => Race.SPEEDS[raceSet.speed];
+if (raceSet.rules !== 2) {   // the speeds changed on 2026-12-29: coins won before are kept, not counted again
+  if (raceSet.best) { store.set("raceFrom", { t: Date.now(), day: day(Date.now()), coins: raceSet.best }); store.set("dashCoins", {}); }
+  raceSet.rules = 2; keepRace();
+}
+/** From when today's track counts for the race, and the coins he had then: a new route or another speed never takes coins away. */
+function raceBase() {
+  const today = day(Date.now()), a = { t: routeState?.from || 0, coins: routeState?.base?.day === today ? routeState.base.coins : 0 }, b = store.get("raceFrom", null);
+  return b && b.day === today && b.t > a.t ? b : a;
+}
+const modeButtons = (fn) => `<div class="seg">${[[1, "🚶 Ėjimas"], [2, "🏃 Lenktynės ×2 🪙"], [0, "🐌 Lėtai"]].map(([i, t]) => `<button class="${raceSet.speed === i ? "on" : ""}" onclick="${fn}(${i})">${t}</button>`).join("")}</div>`;
 function raceTick() {
   if (!N) return;
   $("#bRace").hidden = false; $("#bRace").textContent = racer().e; $("#bRace").classList.toggle("on", raceSet.on);
   if (!raceSet.on) { $("#race").hidden = true; if (rivalMark) { rivalMark.remove(); rivalMark = null; } if (dash) dashStop(); if (raceDrawn) { raceDrawn = ""; map.getSource("race").setData(FC([])); } return; }
   const today = day(Date.now());
-  if (!racePlan || raceDay !== today) { racePlan = route.mine ? Race.plan(route.pts, places.pois.map((p) => ({ ...p, km: null })), places.cats, Race.SPEEDS[raceSet.speed], Race.zone(planned.pts, places.pois)) : Race.plan(route.pts, places.pois, places.cats, Race.SPEEDS[raceSet.speed]); raceKey = ""; race = Race.start(); if (routeState?.base?.day === today) race.coins = routeState.base.coins; race.coins += bonusToday(); raceN = 0; raceDay = today; }
+  if (!racePlan || raceDay !== today) { racePlan = route.mine ? Race.plan(route.pts, places.pois.map((p) => ({ ...p, km: null })), places.cats, Race.SPEEDS[raceSet.speed], Race.zone(planned.pts, places.pois)) : Race.plan(route.pts, places.pois, places.cats, Race.SPEEDS[raceSet.speed]); raceKey = ""; race = Race.start(); race.coins = raceBase().coins + bonusToday(); raceN = 0; raceDay = today; }
   const before = race.coins, last = race.last, first = !raceN;
-  for (; raceN < myTrack.length; raceN++) if (day(myTrack[raceN][0]) === today && myTrack[raceN][0] >= (routeState?.from || 0)) Race.step(racePlan, race, myTrack[raceN]);
+  for (; raceN < myTrack.length; raceN++) if (day(myTrack[raceN][0]) === today && myTrack[raceN][0] >= raceBase().t) Race.step(racePlan, race, myTrack[raceN]);
   const me = racer(), c = Race.now(racePlan, race), won = race.coins - before;
   if (race.last !== last && !first) {
     const g = race.last.goal, big = g.worth > 1;
@@ -209,8 +220,8 @@ function raceTick() {
   if (key !== raceDrawn) { raceDrawn = key; const gold = {}; for (const [k, v] of Object.entries(race.got)) gold[k.slice(1)] = gold[k.slice(1)] || v; map.getSource("race").setData(FC(Object.entries(gold).map(([i, v]) => line(Race.piece(racePlan, +i), { v })))); }
   if (dash) return dashTick();
   // the strip and the other one on the map
-  const at = Date.now(), r = c ? (c.care ? Race.kid(c, race.m) : Race.rival(c, at)) : 0, k = c ? Race.kid(c, race.m) : 0, wait = c && !c.care && r >= 1;
-  const say = at < raceUntil ? raceSaid : !c ? "Eik taku – ir pradedam!" : c.care ? "⚠️ Čia nelenktyniaujam: eik atsargiai" : wait ? me.lose : c.goal.n ? `Kas pirmas iki: ${c.goal.n}?` : c.slope > 0.1 ? "⛰️ Įkalnė: ir man sunku!" : me.go;
+  const at = Date.now(), r = c ? (c.wait ? Race.kid(c, race.m) : Race.rival(c, at)) : 0, k = c ? Race.kid(c, race.m) : 0, wait = c && !c.care && r >= 1;
+  const say = at < raceUntil ? raceSaid : !c ? "Eik taku – ir pradedam!" : c.wait ? "⚠️ Čia nelenktyniaujam: eik atsargiai" : c.care ? "⚠️ Statu žemyn: neskubėk, moneta vis tiek tavo" : wait ? me.lose : c.goal.n ? `Kas pirmas iki: ${c.goal.n}?` : c.slope > 0.1 ? "⛰️ Įkalnė: ir man sunku!" : me.go;
   const html = `<div class="t"><span>${esc(say)}</span><span>🪙 ${race.coins}</span></div>`, box = $("#race"), k2 = html + (c && c.i + c.goal.e);
   box.hidden = false; box.className = at < raceUntil && race.last?.won ? "won" : c?.care ? "care" : "";
   if (raceKey !== k2 || !box.firstChild) { raceKey = k2; box.innerHTML = html + `<div class="l"><i class="r"></i><i class="k">🧒</i><i class="f">${c ? c.goal.e : "🏁"}</i></div>`; }
@@ -227,13 +238,20 @@ const racerButtons = () => `<div class="racers">${Race.RACERS.map((r) => `<butto
 window.raceWith = (id) => { raceSet.who = id; raceSet.on = true; raceSet.asked = true; keepRace(); if (!$("#pop").hidden) unpop(); close(); raceSaid = racer().go; raceUntil = Date.now() + 6000; raceTick(); };
 window.raceSheet = () => {
   const n = race ? race.coins : 0;
-  open("race", `<h2>🏁 Lenktynės</h2><p>🪙 <b>${n}</b> šiandien · tiltai, urvai ir bokštai – po 2–3 🪙, vėliavos – po 1</p>${dash ? `${dash.again ? '<button class="big" onclick="dashAgain()">🔄 Pradėti iš naujo (1 kartą)</button>' : ""}<button class="big alt" onclick="dashStop()">✕ Baigti šias lenktynes</button>` : `<button class="big" onclick="pickStart()">🏁 Pasirinkti finišą žemėlapyje</button>`}${racerButtons()}
+  open("race", `<h2>🏁 Lenktynės</h2>${modeButtons("raceSpeed")}<p>🪙 <b>${n}</b> šiandien · tiltai, urvai ir bokštai – po 2–3 🪙, vėliavos – po 1</p>${dash ? `${dash.again ? '<button class="big" onclick="dashAgain()">🔄 Pradėti iš naujo (1 kartą)</button>' : ""}<button class="big alt" onclick="dashStop()">✕ Baigti šias lenktynes</button>` : `<button class="big" onclick="pickStart()">🏁 Pasirinkti finišą žemėlapyje</button>`}${racerButtons()}
   <p>Bėgti nereikia! Eik ir ilgai nestovėk. Pralaimėjai? Prie kitos vėliavos viskas iš naujo.</p>
   <p>⚠️ Prie tiltų, uolų ir stačiose nuokalnėse <b>nelenktyniaujam</b>: ten moneta už atsargų ėjimą.</p>
-  <h3>Varžovo greitis (tėvams)</h3><div class="seg">${["🐌 Labai lėtas", "🚶 Lėtas", "🥾 Normalus"].map((t, i) => `<button class="${raceSet.speed === i ? "on" : ""}" onclick="raceSpeed(${i})">${t}</button>`).join("")}</div>
+  <p class="mut">Ėjimas: varžovas eina 3 km/h, į kalną lėčiau. Lenktynės: 5 km/h. Lėtai: 2 km/h.</p>
   ${raceSet.on ? `<button class="big alt" onclick="raceOff()">Išjungti lenktynes</button>` : ""}`);
 };
-window.raceSpeed = (i) => { raceSet.speed = i; keepRace(); racePlan = null; raceTick(); raceSheet(); };
+function setSpeed(i) {
+  if (i === raceSet.speed) return;
+  if (race) { store.set("raceFrom", { t: Date.now(), day: day(Date.now()), coins: race.coins }); store.set("dashCoins", {}); }
+  raceSet.speed = i; keepRace(); racePlan = null; raceKey = "";
+  if (dash) { dash.T = Race.dashSpeed(dash.pts, dash.T, dash.s, Date.now(), kmh()); dash.worth = Race.dashWorth(dash.pts.at(-1)[3], kmh()); dashKeep(); }
+}
+window.raceSpeed = (i) => { setSpeed(i); raceTick(); raceSheet(); };
+window.pickSpeed = (i) => { setSpeed(i); if (pick) pickShow(); };
 window.raceOff = () => { raceSet.on = false; keepRace(); close(); raceTick(); };
 // ---------- a race to his own finish: he taps the map or drags the flag, the other one walks there on the map too
 let dash = null, pick = null, flagMark = null, danger = null;   // dash: { pts, T, s (Race.dashStart), who, again (restarts left), worth }
@@ -255,9 +273,9 @@ window.pickStart = async () => {
 };
 function pickShow() {
   const w = pick.way;
-  $("#draw").innerHTML = `<div class="say">${!pathNet ? "Ruošiu takus…" : w ? `🏁 ${km(w.at(-1)[3])} · ${racer().e} užtruks apie ${hm(Race.pace(w, Race.SPEEDS[raceSet.speed]).at(-1) * 1000)} · laimėsi ${Race.dashWorth(w.at(-1)[3])} 🪙` : esc(pick.say)}</div>
+  $("#draw").innerHTML = `<div class="say">${!pathNet ? "Ruošiu takus…" : w ? `🏁 ${km(w.at(-1)[3])} · ${racer().e} užtruks apie ${hm(Race.pace(w, kmh()).at(-1) * 1000)} · laimėsi ${Race.dashWorth(w.at(-1)[3], kmh())} 🪙` : esc(pick.say)}</div>
     ${w ? '<div class="mut" style="margin:0 2px 8px">Gali tempti vėliavą arba paliesti kitą vietą.</div>' : ""}${pick.hard > 20 ? `<div class="warn">⚠️ ${km(pick.hard)} sunkaus tako. Parodyk suaugusiam.</div>` : ""}
-    <div class="row2"><button class="big alt" onclick="pickEnd()">✕</button><button class="big" style="flex:3" onclick="dashGo()" ${w ? "" : "disabled"}>${racer().e} Pradedam!</button></div>`;
+    ${modeButtons("pickSpeed")}<div class="row2" style="margin-top:8px"><button class="big alt" onclick="pickEnd()">✕</button><button class="big" style="flex:3" onclick="dashGo()" ${w ? "" : "disabled"}>${racer().e} Pradedam!</button></div>`;
 }
 window.pickSet = (p) => {
   if (!pick || !pathNet) return; const g = info.gps; pick.way = null; pick.hard = 0;
@@ -271,7 +289,7 @@ window.pickSet = (p) => {
 };
 window.pickEnd = () => { pick = null; document.body.classList.remove("draw"); $("#draw").hidden = true; flagAt(dash && dash.pts.at(-1), false); dashLine(dash && dash.pts); };
 function dashBegin(pts, again) {
-  dash = { pts, T: Race.pace(pts, Race.SPEEDS[raceSet.speed]), s: Race.dashStart(Date.now()), who: racer().id, again, worth: Race.dashWorth(pts.at(-1)[3]) }; dashKeep();
+  dash = { pts, T: Race.pace(pts, kmh()), s: Race.dashStart(Date.now()), who: racer().id, again, worth: Race.dashWorth(pts.at(-1)[3], kmh()) }; dashKeep();
   raceSet.on = true; raceSet.asked = true; keepRace(); raceKey = ""; raceSaid = racer().go; raceUntil = Date.now() + 6000; flagAt(pts.at(-1), false); dashLine(pts); raceTick();
 }
 window.dashGo = () => { const w = pick.way; pickEnd(); follow = true; sideState(); dashBegin(w, 1); };
@@ -289,7 +307,7 @@ function dashTick() {
   if (s.lastT !== was) dashKeep();
   const me = racer(), now = Date.now(), len = dash.pts.at(-1)[3], r = Race.dashRival(dash.pts, dash.T, s, now), there = r >= len;
   if (s.end) {
-    const won = !there, coins = won ? dash.worth : Math.max(1, Math.floor(dash.worth / 4)); store.set("dashCoins", { day: day(now), coins: bonusToday() + coins }); race.coins += coins; ding(); dashStop();
+    const won = Race.dashWon(dash.T, s), coins = won ? dash.worth : Math.max(1, Math.floor(dash.worth / 4)); store.set("dashCoins", { day: day(now), coins: bonusToday() + coins }); race.coins += coins; ding(); dashStop();
     return popup(`<div class="star">${won ? "🏆" : me.e}</div><h2 style="margin:6px 0">${won ? "Valio, tu pirmas!" : "Atėjai iki finišo!"}</h2><p>${won ? `${esc(me.n)} liko už nugaros.` : `${esc(me.n)} šįkart greitesnis, bet tu nepasidavei.`} +${coins} 🪙</p><button class="big" onclick="pickStart()">🏁 Rinktis kitą finišą</button><button class="big alt" onclick="unpop()">Gerai</button>`);
   }
   const say = now < raceUntil ? raceSaid : s.care ? `${me.e} palaukia: čia eik atsargiai` : there ? "Jis jau finiše, bet tu irgi ateik!" : r > s.m + 5 ? `Jis priekyje ${km(r - s.m)}` : `Tu priekyje! Liko ${km(len - s.m)}`;
