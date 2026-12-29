@@ -1,11 +1,11 @@
 // Remote control of the hike app on the Z1: what may be asked, checked here, no IO. No camera and no microphone on purpose.
-export const ACTIONS = ["screenshot", "tap", "swipe", "back", "js", "logs", "info", "wake", "reload", "restart", "sync"] as const;
+export const ACTIONS = ["screenshot", "tap", "swipe", "back", "js", "logs", "info", "reload", "restart", "sync"] as const;
 export type Action = (typeof ACTIONS)[number];
 export interface Command { action: Action; args: Record<string, string | number> }
 export interface Result { id: string; ok: boolean; text: string; jpeg: Uint8Array<ArrayBuffer> | null }
 
 /** Touches are for the screen as it was a moment ago; the rest may wait until the phone finds internet. */
-export const maxAgeMs = (a: string) => (["tap", "swipe", "back", "wake"].includes(a) ? 2 : 20) * 60_000;
+export const maxAgeMs = (a: string) => (["tap", "swipe", "back"].includes(a) ? 2 : 20) * 60_000;
 
 const unit = (v: unknown) => (typeof v === "number" && v >= 0 && v <= 1 ? v : null);
 
@@ -38,5 +38,5 @@ export function parseResults(body: unknown): Result[] {
 export const remoteHelp =
   "Remote control of the hike app (Žygis) on the kid's Z1, for checking and fixing it from a cloud session. " +
   "action: status (no phone needed: last seen, versions, battery, latest commands), result (with id: an answer that came late), screenshot, tap (x,y 0–1), swipe (x,y → x2,y2), back, " +
-  "js (code run in the page; window._map is the map; the value of the last expression comes back), logs (lines), info (GPS, rest, storage, network), wake (screen on for a minute), reload (page), restart (app), sync (send and look for updates now). " +
-  "It answers in seconds while the screen is on, in up to ~2 minutes with the screen off and longer when it rests; it only works with internet and while the hike app is on, not in camper mode. No camera or microphone. The kid may be holding it: touch only when needed.";
+  "js (code run in the page; window._map is the map; the value of the last expression comes back), logs (lines), info (GPS, rest, screen, power, storage), reload (page), restart (app), sync (send and look for updates now). " +
+  "It answers in seconds while the screen is on, in up to ~2 minutes with the screen off and longer when it rests; it only works with internet and while the hike app is on, not in camper mode. No camera or microphone. Nothing here lights the screen (only the lock button does): screenshot, tap, swipe and back need it on. The kid may be holding it: touch only when needed.";
