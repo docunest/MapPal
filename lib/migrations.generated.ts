@@ -191,5 +191,9 @@ export const MIGRATIONS: ReadonlyArray<{ name: string; sql: string }> = [
   {
     "name": "20261229150000_hike_command",
     "sql": "-- Hike: remote control of the Z1's hike app from a Claude session (agent tool hike_remote).\nCREATE TABLE \"hike_command\" (\n    \"id\" TEXT NOT NULL,\n    \"action\" TEXT NOT NULL,\n    \"args\" JSONB NOT NULL DEFAULT '{}',\n    \"sent_by\" TEXT NOT NULL,\n    \"created_at\" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,\n    \"taken_at\" TIMESTAMP(3),\n    \"done_at\" TIMESTAMP(3),\n    \"ok\" BOOLEAN,\n    \"text\" TEXT,\n    \"jpeg\" BYTEA,\n    CONSTRAINT \"hike_command_pkey\" PRIMARY KEY (\"id\")\n);\nCREATE INDEX \"hike_command_taken_at_created_at_idx\" ON \"hike_command\"(\"taken_at\", \"created_at\");\n\nALTER TABLE \"hike_command\" ENABLE ROW LEVEL SECURITY;\n"
+  },
+  {
+    "name": "20261229160000_hike_route",
+    "sql": "-- Hike: the route a parent drew on a phone, for everybody's map (one row; pts NULL = the marked trail again).\nCREATE TABLE \"hike_route\" (\n    \"id\" TEXT NOT NULL,\n    \"sent_by\" TEXT NOT NULL,\n    \"sent_at\" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,\n    \"pts\" JSONB,\n    CONSTRAINT \"hike_route_pkey\" PRIMARY KEY (\"id\")\n);\n\nALTER TABLE \"hike_route\" ENABLE ROW LEVEL SECURITY;\n"
   }
 ];
