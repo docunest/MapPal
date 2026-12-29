@@ -13,7 +13,7 @@ async function tile(req) {
 }
 async function shell(req, path) {
   const c = await caches.open(SHELL), key = req.mode === "navigate" ? "/hike" : path;
-  try { const r = await Promise.race([fetch(req), new Promise((_, no) => setTimeout(() => no(new Error("slow")), 5000))]); if (r.ok) c.put(key, r.clone()); return r; } catch (err) { const hit = await c.match(key); if (hit) return hit; throw err; }
+  try { const r = await Promise.race([fetch(req), new Promise((_, no) => setTimeout(() => no(new Error("slow")), 5000))]); if (r.ok) c.put(key, r.clone()); return r; } catch (err) { const hit = await c.match(key); if (hit) return hit; if (err.message !== "slow") throw err; const r = await fetch(req); if (r.ok) c.put(key, r.clone()); return r; }
 }
 self.addEventListener("fetch", (e) => {
   const u = new URL(e.request.url); if (e.request.method !== "GET") return;
