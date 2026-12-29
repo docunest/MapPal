@@ -554,17 +554,17 @@ function drawFound() {
 }
 const photoOf = (x) => `/hike/data/nat/${x.id}.jpg`;
 let natGroup = "all";
-// The size of the letters in Gamta, chosen with the two buttons and remembered: [name, text] in px
+// The size of the letters in Gamta, the round aA button goes to the next one, and it is remembered: [name, text] in px
 const ABC = [[25, 23], [33, 28], [40, 34]];
 let abc = Math.min(ABC.length - 1, Math.max(0, store.get("abc", 1)));
-const abcSet = () => { const r = document.documentElement; r.style.setProperty("--name", ABC[abc][0] + "px"); r.style.setProperty("--txt", ABC[abc][1] + "px"); r.classList.toggle("tall", abc > 0); document.querySelectorAll(".abc button").forEach((b, i) => (b.disabled = i ? abc === ABC.length - 1 : !abc)); };
-const abcButtons = '<div class="abc"><button onclick="abcStep(-1)" aria-label="Mažesnės raidės">A−</button><button onclick="abcStep(1)" aria-label="Didesnės raidės">A+</button></div>';
-window.abcStep = (d) => { abc = Math.min(ABC.length - 1, Math.max(0, abc + d)); store.set("abc", abc); abcSet(); };
+const abcSet = () => { const r = document.documentElement; r.style.setProperty("--name", ABC[abc][0] + "px"); r.style.setProperty("--txt", ABC[abc][1] + "px"); r.classList.toggle("tall", abc > 0); };
+const abcButton = '<button class="abc" aria-label="Raidžių dydis" onclick="abcNext()">a<b>A</b></button>';
+window.abcNext = () => { abc = (abc + 1) % ABC.length; store.set("abc", abc); abcSet(); };
 function natureSheet() {
   const n = {}; for (const [, r] of natRows()) n[r[1]] = (n[r[1]] || 0) + 1;
   const list = nature.items.filter((x) => natGroup === "all" || (natGroup === "mine" ? n[x.id] : x.g === natGroup));
   const left = sheetNow === "nature" ? $(".slide").scrollLeft : 0;
-  open("nature", `<h2>🌿 Gamta: rasta ${Object.keys(n).length} iš ${nature.items.length}</h2><p class="mut">Pamatei? Surask paveikslėlį ir spausk „Radau!“. Viršuje – ką lengviausia sutikti.</p>${abcButtons}
+  open("nature", `${abcButton}<h2>🌿 Gamta: ${Object.keys(n).length} iš ${nature.items.length}</h2><p class="mut">Pamatei? Surask paveikslėlį ir spausk „Radau!“. Viršuje – ką lengviausia sutikti.</p>
   <div class="seg slide"><button data-g="all" class="${natGroup === "all" ? "on" : ""}">Viskas</button><button data-g="mine" class="${natGroup === "mine" ? "on" : ""}">✅ Mano</button>${nature.groups.map((g) => `<button data-g="${g.id}" class="${natGroup === g.id ? "on" : ""}">${g.e} ${esc(g.n)}</button>`).join("")}</div>
   ${list.length ? "" : "<p>Čia dar tuščia.</p>"}<div class="cards">${list.map((x) => `<button onclick="natureCard('${x.id}')"><img loading="lazy" src="${photoOf(x)}">${n[x.id] ? `<em>✅${n[x.id] > 1 ? " " + n[x.id] : ""}</em>` : ""}${x.d ? "<u>⚠️</u>" : ""}<b>${esc(x.n)}</b></button>`).join("")}</div>`);
   abcSet();
@@ -575,8 +575,8 @@ function natureSheet() {
 const chance = (p) => (p >= 60 ? "🟢 Beveik tikrai pamatysi" : p >= 30 ? "🟡 Gali pamatyti" : p >= 10 ? "🟠 Reikia sėkmės" : "🔴 Labai reta staigmena");
 window.natureCard = (id) => {
   const x = itemOf(id), rows = natRows().filter(([, r]) => r[1] === id);
-  open("item", `<button class="chip" onclick="natureSheet()">‹ Gamta</button><div class="read"><h2>${x.e} ${esc(x.n)}</h2>${x.d ? '<div class="chip warn" style="display:inline-block">⚠️ Tik žiūrėk, neliesk!</div>' : ""}
-  <img class="hero" src="${photoOf(x)}"><div class="mut">Nuotrauka: ${esc(x.cr)}</div>${abcButtons}<p class="txt">${esc(x.x)}</p></div><p class="mut">${chance(x.p)}</p>
+  open("item", `${abcButton}<button class="chip" onclick="natureSheet()">‹ Gamta</button><div class="read"><h2>${x.e} ${esc(x.n)}</h2>${x.d ? '<div class="chip warn" style="display:inline-block">⚠️ Tik žiūrėk, neliesk!</div>' : ""}
+  <img class="hero" src="${photoOf(x)}"><div class="mut">Nuotrauka: ${esc(x.cr)}</div><p class="txt">${esc(x.x)}</p></div><p class="mut">${chance(x.p)}</p>
   <button class="big" id="found">🙌 Radau!</button>${rows.length ? `<h3>Jau rasta</h3>${rows.map(([k, r]) => `<button class="row" onclick="foundCard('${r[0]}')"><span class="e">📍</span><span class="g">${esc(k)} · ${ago(r[2])}</span></button>`).join("")}` : ""}`);
   abcSet(); $("#found").onclick = () => markFound(x);
 };
