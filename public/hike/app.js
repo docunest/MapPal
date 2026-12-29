@@ -202,7 +202,6 @@ function raceBase() {
 const modeButtons = (fn) => `<div class="seg">${[[1, "🚶 Ėjimas"], [2, "🏃 Lenktynės ×2 🪙"], [0, "🐌 Lėtai"]].map(([i, t]) => `<button class="${raceSet.speed === i ? "on" : ""}" onclick="${fn}(${i})">${t}</button>`).join("")}</div>`;
 function raceTick() {
   if (!N) return;
-  if (!info.recording) { $("#race").hidden = $("#bRace").hidden = true; if (rivalMark) { rivalMark.remove(); rivalMark = null; } return; }
   $("#bRace").hidden = false; $("#bRace").textContent = racer().e; $("#bRace").classList.toggle("on", raceSet.on);
   if (!raceSet.on) { $("#race").hidden = true; if (rivalMark) { rivalMark.remove(); rivalMark = null; } if (dash) dashStop(); if (raceDrawn) { raceDrawn = ""; map.getSource("race").setData(FC([])); } return; }
   const today = day(Date.now());
@@ -218,6 +217,7 @@ function raceTick() {
   const fresh = Race.RACERS.filter((r) => r.need > raceSet.best && r.need <= race.coins);
   if (race.coins > raceSet.best) { raceSet.best = race.coins; keepRace(); }
   if (fresh.length && $("#pop").hidden && !sheetNow) popup(`<div class="star">${fresh.at(-1).e}</div><h2 style="margin:6px 0">Naujas varžovas!</h2><p>${esc(fresh.at(-1).n)} nori su tavimi lenktyniauti. Surinkai ${race.coins} 🪙!</p><button class="big" onclick="unpop();raceSheet()">Žiūrėti</button><button class="big alt" onclick="unpop()">Eiti toliau</button>`);
+  if (!info.recording) { $("#race").hidden = $("#bRace").hidden = true; if (rivalMark) { rivalMark.remove(); rivalMark = null; } return; }
   // the won sections turn gold on the map
   const key = Object.entries(race.got).map(([k, v]) => k + v).join();
   if (key !== raceDrawn) { raceDrawn = key; const gold = {}; for (const [k, v] of Object.entries(race.got)) gold[k.slice(1)] = gold[k.slice(1)] || v; map.getSource("race").setData(FC(Object.entries(gold).map(([i, v]) => line(Race.piece(racePlan, +i), { v })))); }
