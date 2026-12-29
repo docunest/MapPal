@@ -91,7 +91,31 @@
     }
     return out;
   }
-  const api = { heightColor, heightLines, dist, heights, segments, climb, trackProfile, onRoute };
+  /** How much of the planned route is walked. Points [t, lon, lat] → { runs: [[m0, m1]…] walked, done, left (metres), up: climb left,
+      m: where on the route now or null }. Whichever way round, and wherever he joined it. */
+  function covered(route, pts, near = 80, cell = 20) {
+    const total = route[route.length - 1][3], n = Math.ceil(total / cell), on = new Array(n).fill(false);
+    let last = null, at = null, m = null, dir = 1, turn = null;
+    for (const p of pts) {
+      if (last && dist([p[1], p[2]], [last[1], last[2]]) < 8) continue;
+      last = p;
+      const r = onRoute(route, [p[1], p[2]], at); if (r.off > near) { m = null; continue; }
+      const a = at != null && Math.abs(r.m - at) < 400 ? at : r.m;   // a longer gap: he was elsewhere, or the phone was off
+      for (let i = Math.floor(Math.min(a, r.m) / cell); i <= Math.min(n - 1, Math.floor(Math.max(a, r.m) / cell)); i++) on[i] = true;
+      if (turn == null || a === r.m) turn = r.m; else if (Math.abs(r.m - turn) > 60) { dir = Math.sign(r.m - turn); turn = r.m; }
+      at = m = r.m;
+    }
+    const runs = [], rest = []; let done = 0;
+    for (let i = 0; i < n; i++) {
+      const L = on[i] ? runs : rest, b = Math.min(total, (i + 1) * cell), l = L[L.length - 1];
+      if (on[i]) done += b - i * cell;
+      if (l && l[1] === i * cell) l[1] = b; else L.push([i * cell, b]);
+    }
+    let up = 0;
+    for (const [a, b] of rest) { const es = route.filter((q) => q[3] >= a && q[3] <= b).map((q) => q[2]); if (es.length > 1) up += climb(es)[dir > 0 ? "up" : "down"]; }
+    return { runs, done, left: total - done, up, m };
+  }
+  const api = { covered, heightColor, heightLines, dist, heights, segments, climb, trackProfile, onRoute };
   if (typeof module !== "undefined" && module.exports) module.exports = api;
   else root.Geo = api;
 })(typeof self !== "undefined" ? self : this);

@@ -44,3 +44,13 @@ test("every special place has a long text, and only known places and kinds do", 
   assert.deepEqual(Object.keys(more.poi).filter((id) => !pl.pois.some((p: { id: string }) => p.id === id)), []);
   assert.deepEqual(Object.keys(more.cat).filter((c) => !pl.cats[c]), []);
 });
+test("walked part of the route: from the start, backwards, joined in the middle, off the trail", () => {
+  const total = route.pts.at(-1)[3], at = (m: number) => route.pts.reduce((a: number[], b: number[]) => (Math.abs(b[3] - m) < Math.abs(a[3] - m) ? b : a));
+  const go = (a: number, b: number) => { const o: number[][] = []; for (let m = a, i = 0; a < b ? m <= b : m >= b; m += a < b ? 15 : -15) { const q = at(m); o.push([i++ * 1e4, q[0], q[1]]); } return o; };
+  const near = (x: number, y: number, d = 60) => assert.ok(Math.abs(x - y) < d, x + " ~ " + y);
+  const f = Geo.covered(route.pts, go(0, 2000)); near(f.done, 2000); near(f.done + f.left, total, 1); near(f.m, 2000); assert.equal(f.runs.length, 1); assert.ok(f.up > 200 && f.up < route.up + 60);
+  const mid = Geo.covered(route.pts, go(1500, 3000)); near(mid.done, 1500); assert.equal(mid.runs.length, 1); near(mid.runs[0][0], 1500);
+  const back = Geo.covered(route.pts, go(3000, 1500)); near(back.done, 1500); near(back.m, 1500);
+  const twice = Geo.covered(route.pts, [...go(1000, 1500), ...go(1500, 1000)]); near(twice.done, 500);
+  const none = Geo.covered(route.pts, [[0, -3.7, 37.3]]); assert.equal(none.done, 0); assert.equal(none.m, null); assert.deepEqual(none.runs, []);
+});

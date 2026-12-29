@@ -355,29 +355,32 @@ function profileSheet(tab = profTab) {
   profTab = tab;
   const ds = days(), d = chosenDay || (N ? day(Date.now()) : ds[0]);
   const walk = Geo.trackProfile(shownPoints(), eleAt), plan = tab === "plan";
-  const s = plan ? [["Ilgis", String(route.km).replace(".", ",") + " km"], ["Įkalnė", "↑ " + route.up + " m"], ["Nuokalnė", "↓ " + route.down + " m"], ["Aukščiausiai", route.max + " m"]]
+  const c = Geo.covered(route.pts, shownPoints()), part = Math.round((c.done / (c.done + c.left)) * 100);
+  const s = plan && c.runs.length ? [["Nueita", km(c.done)], ["Liko", km(c.left)], ["Liko įkopti", "↑ " + c.up + " m"], ["Maršruto", part + " %"]]
+    : plan ? [["Ilgis", String(route.km).replace(".", ",") + " km"], ["Įkalnė", "↑ " + route.up + " m"], ["Nuokalnė", "↓ " + route.down + " m"], ["Aukščiausiai", route.max + " m"]]
     : [["Nueita", km(walk.m)], ["Įkopta", "↑ " + walk.up + " m"], ["Laikas", hm(walk.ms)], ["Aukščiausiai", walk.max == null ? "–" : walk.max + " m"]];
   open("profile", `<h2>⛰️ Aukštis</h2><div class="seg"><button data-t="plan" class="${plan ? "on" : ""}">Maršrutas</button><button data-t="walk" class="${plan ? "" : "on"}">${N || viewer === "me" ? "Mano kelias" : "Nueitas kelias" + (viewer ? ": " + esc(viewer) : "")}</button></div>
   <div class="stats">${s.map(([a, b]) => `<div><b>${b}</b>${a}</div>`).join("")}</div>
-  ${plan || walk.pts.length > 1 ? '<canvas class="prof"></canvas><p class="mut">Braukyk pirštu per kalną – taškas judės žemėlapyje.</p>' : "<p>Dar nieko nenueita. Kai pradėsi eiti, čia augs tavo kalnas.</p>"}
+  ${plan || walk.pts.length > 1 ? '<canvas class="prof"></canvas><p class="mut">' + (plan ? "Spalvota – jau nueita, pilka – dar liko. " : "") + 'Braukyk pirštu per kalną – taškas judės žemėlapyje.</p>' : "<p>Dar nieko nenueita. Kai pradėsi eiti, čia augs tavo kalnas.</p>"}
   ${!plan && ds.length > 1 ? `<div class="seg">${ds.slice(0, 6).map((x) => `<button data-d="${x}" class="${x === d ? "on" : ""}">${x.slice(5)}</button>`).join("")}<button data-d="all" class="${d === "all" ? "on" : ""}">Visi</button></div>` : ""}`);
   $("#body").querySelectorAll("[data-t]").forEach((b) => (b.onclick = () => { if (scrub) { scrub.remove(); scrub = null; } profileSheet(b.dataset.t); }));
   $("#body").querySelectorAll("[data-d]").forEach((b) => (b.onclick = () => { chosenDay = b.dataset.d; drawTracks(); profileSheet("walk"); }));
   const cv = $("canvas.prof"); if (!cv) return;
   const pts = plan ? route.pts.map((p) => [p[3], p[2], p[0], p[1]]) : walk.pts;
-  const here = plan && info.route && info.route.off < 80 ? [info.route.m, info.route.ele] : plan ? null : pts.at(-1);
-  drawProfile(cv, pts, plan ? PLAN : WALK, here, null);
+  const near = c.m == null ? null : pts.reduce((a, b) => (Math.abs(b[0] - c.m) < Math.abs(a[0] - c.m) ? b : a), pts[0]), here = plan ? near : pts.at(-1), runs = plan ? c.runs : null;
+  drawProfile(cv, pts, plan ? PLAN : WALK, here, null, runs);
   const move = (e) => {
     const r = cv.getBoundingClientRect(), x = e.clientX - r.left, m = ((x - 40) / (r.width - 52)) * pts.at(-1)[0];
     let b = pts[0]; for (const p of pts) if (Math.abs(p[0] - m) < Math.abs(b[0] - m)) b = p;
-    drawProfile(cv, pts, plan ? PLAN : WALK, here, b);
+    drawProfile(cv, pts, plan ? PLAN : WALK, here, b, runs);
     if (!scrub) { const el = document.createElement("div"); el.className = "scrub"; el.style.background = plan ? PLAN : WALK; scrub = new maplibregl.Marker({ element: el }).setLngLat([b[2], b[3]]).addTo(map); }
     scrub.setLngLat([b[2], b[3]]); map.easeTo({ center: [b[2], b[3]], duration: 150, padding: { bottom: innerHeight * 0.5 } });
   };
   cv.onpointerdown = (e) => { cv.setPointerCapture(e.pointerId); move(e); }; cv.onpointermove = (e) => { if (e.buttons || e.pointerType === "mouse") move(e); };
 }
-/** One filled line, one axis. `here` = where you are now, `sel` = under the finger. */
-function drawProfile(cv, pts, color, here, sel) {
+/** One filled line, one axis. `here` = where you are now, `sel` = under the finger, `runs` = the walked stretches [m0, m1]:
+    those in colour with a dark edge, as on the map; the rest grey. Without `runs` all of it is in colour. */
+function drawProfile(cv, pts, color, here, sel, runs) {
   const dpr = window.devicePixelRatio || 1, W = cv.clientWidth, H = cv.clientHeight; cv.width = W * dpr; cv.height = H * dpr;
   const g = cv.getContext("2d"); g.scale(dpr, dpr);
   let lo = 1e9, hi = -1e9; for (const p of pts) { lo = Math.min(lo, p[1]); hi = Math.max(hi, p[1]); }
@@ -387,10 +390,17 @@ function drawProfile(cv, pts, color, here, sel) {
   for (let z = lo; z <= hi; z += stepY) { g.beginPath(); g.moveTo(L, Y(z)); g.lineTo(W - R, Y(z)); g.stroke(); g.fillText(z + (z === lo ? " m" : ""), L - 5, Y(z)); }
   g.textAlign = "center"; const sx = total > 6000 ? 2000 : total > 2500 ? 1000 : total > 1000 ? 500 : total > 300 ? 100 : 50;
   for (let m = 0; m <= total; m += sx) g.fillText(total > 1000 ? String(m / 1000).replace(".", ",") + (m + sx > total ? " km" : "") : m + (m + sx > total ? " m" : ""), Math.min(X(m), W - R - 12), H - 8);
-  g.beginPath(); pts.forEach((p, i) => (i ? g.lineTo(X(p[0]), Y(p[1])) : g.moveTo(X(p[0]), Y(p[1]))));
+  const trace = () => { g.beginPath(); pts.forEach((p, i) => (i ? g.lineTo(X(p[0]), Y(p[1])) : g.moveTo(X(p[0]), Y(p[1])))); };
+  const hill = (line, w, edge) => {
+    g.lineJoin = "round"; trace(); if (edge) { g.strokeStyle = "#1d2420"; g.lineWidth = w + 3; g.stroke(); } g.strokeStyle = line; g.lineWidth = w; g.stroke();
+    g.lineTo(X(total), H - B); g.lineTo(X(pts[0][0]), H - B); g.closePath(); g.globalAlpha = edge ? 0.45 : 0.25; g.fillStyle = line; g.fill(); g.globalAlpha = 1;
+  };
   const paint = g.createLinearGradient(0, Y(route.min), 0, Y(route.max)); for (const u of [0, 0.5, 1]) paint.addColorStop(u, Geo.heightColor(u));   // the same colours as on the map
-  g.strokeStyle = paint; g.lineWidth = 3; g.lineJoin = "round"; g.stroke();
-  g.lineTo(X(total), H - B); g.lineTo(X(pts[0][0]), H - B); g.closePath(); g.globalAlpha = 0.25; g.fillStyle = paint; g.fill(); g.globalAlpha = 1;
+  if (!runs) hill(paint, 3, false);
+  else {
+    hill("#a3aba5", 2.5, false);
+    for (const [a, b] of runs) { g.save(); g.beginPath(); g.rect(X(a), 0, X(b) - X(a), H); g.clip(); hill(paint, 3.5, true); g.restore(); }
+  }
   const dot = (p, c) => { g.beginPath(); g.arc(X(p[0]), Y(p[1]), 6, 0, 7); g.fillStyle = c; g.fill(); g.lineWidth = 2; g.strokeStyle = "#fff"; g.stroke(); };
   if (here) { dot(here, "#1a73e8"); if (!sel) { g.fillStyle = "#1d2420"; g.font = "600 12px system-ui,sans-serif"; g.textAlign = X(here[0]) > W - 70 ? "right" : X(here[0]) < 90 ? "left" : "center"; g.fillText(N || color === PLAN || viewer === me() ? "Tu čia" : viewer, X(here[0]), Math.max(8, Y(here[1]) - 15)); } }
   if (sel) {
