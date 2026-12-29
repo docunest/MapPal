@@ -568,8 +568,8 @@ function natureSheet() {
 const chance = (p) => (p >= 60 ? "🟢 Beveik tikrai pamatysi" : p >= 30 ? "🟡 Gali pamatyti" : p >= 10 ? "🟠 Reikia sėkmės" : "🔴 Labai reta staigmena");
 window.natureCard = (id) => {
   const x = itemOf(id), rows = natRows().filter(([, r]) => r[1] === id);
-  open("item", `<button class="chip" onclick="natureSheet()">‹ Gamta</button><h2>${x.e} ${esc(x.n)}</h2>${x.d ? '<div class="chip warn" style="display:inline-block">⚠️ Tik žiūrėk, neliesk!</div>' : ""}
-  <img class="hero" src="${photoOf(x)}"><div class="mut">Nuotrauka: ${esc(x.cr)}</div><p>${esc(x.x)}</p><p class="mut">${chance(x.p)}</p>
+  open("item", `<button class="chip" onclick="natureSheet()">‹ Gamta</button><div class="read"><h2>${x.e} ${esc(x.n)}</h2>${x.d ? '<div class="chip warn" style="display:inline-block">⚠️ Tik žiūrėk, neliesk!</div>' : ""}
+  <img class="hero" src="${photoOf(x)}"><div class="mut">Nuotrauka: ${esc(x.cr)}</div><p class="txt">${esc(x.x)}</p></div><p class="mut">${chance(x.p)}</p>
   <button class="big" id="found">🙌 Radau!</button>${rows.length ? `<h3>Jau rasta</h3>${rows.map(([k, r]) => `<button class="row" onclick="foundCard('${r[0]}')"><span class="e">📍</span><span class="g">${esc(k)} · ${ago(r[2])}</span></button>`).join("")}` : ""}`);
   $("#found").onclick = () => markFound(x);
 };
