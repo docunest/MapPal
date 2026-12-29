@@ -90,6 +90,31 @@
     { id: "dragon", e: "🐉", n: "Drakonas", need: 115, go: "Sparnai pavargo, einu pėsčias!", win: "Ugninis žingsnis!", lose: "Šildausi prie vėliavos!" },
     { id: "king", e: "👑", n: "Žygio karalius", need: 170, go: "Karaliai niekada neskuba!", win: "Lenkiu galvą!", lose: "Karalius laukia!" },
   ];
-  const api = { zone, SPEEDS, RACERS, effort, plan, start, step, now, rival, kid, place, piece };
+  // ---- a race to a finish he chose himself: pts [lon, lat, height, metres] from where he stood. The other one walks the whole way
+  // at his own pace, slower uphill; while the kid is at the bridges or in the gorge the other one waits.
+  /** Seconds the other one needs to every point of the way. */
+  function pace(pts, kmh) {
+    const v = kmh / 3.6, T = [0];
+    for (let i = 1; i < pts.length; i++) { let a = i, b = i; while (a > 0 && pts[i][3] - pts[a][3] < 25) a--; while (b < pts.length - 1 && pts[b][3] - pts[i][3] < 25) b++; T.push(T[i - 1] + (pts[i][3] - pts[i - 1][3]) / (v * effort((pts[b][2] - pts[a][2]) / Math.max(1, pts[b][3] - pts[a][3])))); }
+    return T;
+  }
+  const dashStart = (t) => ({ start: t, m: 0, lastT: t, care: false, pause: 0, end: null });
+  /** One point of his track [t, lon, lat, alt, acc]. */
+  function dashStep(pts, s, p, danger) {
+    if (s.end || p[0] <= s.lastT) return s;
+    if (s.care) s.pause += p[0] - s.lastT;
+    s.lastT = p[0]; const at = [p[1], p[2]], r = Geo.onRoute(pts, at, s.m); if (r.off < 60) s.m = Math.max(s.m, r.m);
+    s.care = danger.some((z) => Geo.dist(z, at) < 50);
+    if (Geo.dist(at, pts[pts.length - 1]) < 25 + Math.min(20, p[4] || 0)) { s.end = p[0]; s.m = pts[pts.length - 1][3]; }
+    return s;
+  }
+  const dashTime = (s, now) => Math.max(0, ((s.end || now) - s.start - s.pause - (s.care && !s.end ? now - s.lastT : 0)) / 1000 - GRACE);
+  /** Where the other one is, metres from the start. */
+  function dashRival(pts, T, s, now) {
+    const t = dashTime(s, now); if (t >= T[T.length - 1]) return pts[pts.length - 1][3];
+    let i = 1; while (T[i] < t) i++; return pts[i - 1][3] + ((pts[i][3] - pts[i - 1][3]) * (t - T[i - 1])) / (T[i] - T[i - 1] || 1);
+  }
+  const dashWorth = (m) => Math.max(3, Math.min(40, Math.round(m / 50)));
+  const api = { pace, dashStart, dashStep, dashTime, dashRival, dashWorth, zone, SPEEDS, RACERS, effort, plan, start, step, now, rival, kid, place, piece };
   if (typeof module !== "undefined" && module.exports) module.exports = api; else root.Race = api;
 })(typeof self !== "undefined" ? self : this);

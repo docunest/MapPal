@@ -79,6 +79,18 @@
     let metres = 0; for (let i = 1; i < ids.length; i++) metres += len(g.nodes[ids[i - 1]], g.nodes[ids[i]]);
     return { pts: ids.map((n) => ll(g.nodes[n])), metres, hard: Math.round(hard), cut: (last - best.j) * 10 > 100 };
   }
-  const api = { net, follow };
+  /** The shortest way along paths from a to b ([lon, lat]); difficult path counts double. Both ends within `reach` metres of a path. */
+  function shortest(g, a, b, reach = 150) {
+    const at = (p) => { const q = xy(p); let n = null, d = 1e9; for (const i of g.grid(q, reach)) { const x = len(g.nodes[i], q); if (x < d && g.out[i].length) { d = x; n = i; } } return n; };
+    const s = at(a), e = at(b); if (s == null || e == null || s === e) return null;
+    const H = heap(), from = new Map(); H.push([0, s, -1, 0]);
+    while (H.size) {
+      const [c, n, pre, hard] = H.pop(); if (from.has(n)) continue; from.set(n, [pre, hard]);
+      if (n === e) { const ids = []; let h = 0, m = 0; for (let k = e; k !== -1; k = from.get(k)[0]) { ids.push(k); h += from.get(k)[1]; } ids.reverse(); for (let i = 1; i < ids.length; i++) m += len(g.nodes[ids[i - 1]], g.nodes[ids[i]]); return { pts: ids.map((i) => ll(g.nodes[i])), metres: m, hard: Math.round(h) }; }
+      for (const [m, L, h] of g.out[n]) if (!from.has(m)) H.push([c + L * (h ? 2 : 1), m, n, h ? L : 0]);
+    }
+    return null;
+  }
+  const api = { net, follow, shortest };
   if (typeof module !== "undefined" && module.exports) module.exports = api; else root.Paths = api;
 })(typeof self !== "undefined" ? self : this);

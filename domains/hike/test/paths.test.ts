@@ -41,3 +41,15 @@ test("a sent route is checked before it is kept", async () => {
   assert.deepEqual(parseRoute({ who: "", pts: null }), { who: "Telefonas", pts: null });
   for (const pts of [undefined, [], [[1, 2]], [[1, 2], ["a", 2]], [[1, 2], [1, NaN]], [[1, 2], [1, 95]], Array(5001).fill([1, 2])]) assert.equal(parseRoute({ who: "A", pts }), null);
 });
+test("a race to a chosen finish: along paths, waits at the bridges, one winner", () => {
+  const a = trail[60], b = trail[180], f = Paths.shortest(net, a, b); assert.ok(f.metres > 500 && f.metres < 1600, String(f.metres));
+  assert.ok(dist(f.pts[0], a) < 25 && dist(f.pts.at(-1), b) < 25); f.pts.slice(1).forEach((p: P, i: number) => assert.ok(dist(p, f.pts[i]) < 32));
+  assert.equal(Paths.shortest(net, a, [-3.9, 37.4]), null);
+  let m = 0; const pts = f.pts.map((p: P, i: number) => { if (i) m += dist(p, f.pts[i - 1]); return [p[0], p[1], 900, m]; }), T = Race.pace(pts, 2), par = T.at(-1);
+  assert.ok(Math.abs(par - m / (2 / 3.6)) < 5);
+  const walk = (kmh: number, danger: P[], stop = 0) => { const s = Race.dashStart(0); let t = 0; for (const p of pts) { t = (p[3] / (kmh / 3.6)) * 1000 + (p[3] > m / 2 ? stop : 0) + 1; Race.dashStep(pts, s, [t, p[0], p[1], null, 5], danger); } return s; };
+  const won = (s: { end: number }) => Race.dashRival(pts, T, s, s.end) < m;
+  const fast = walk(3, []); assert.ok(fast.end && won(fast)); assert.ok(!won(walk(1.5, []))); assert.ok(!won(walk(3, [], 1200e3)));
+  const mid = pts.filter((p: P) => Math.abs(p[3] - m / 2) < 60); assert.ok(won(walk(3, mid, 1200e3)));   // twenty minutes at the bridge cost nothing
+  const s = Race.dashStart(0); assert.equal(Race.dashRival(pts, T, s, 20e3), 0); const r = Race.dashRival(pts, T, s, 325e3); assert.ok(Math.abs(r - 300 * (2 / 3.6)) < 5); assert.equal(Race.dashRival(pts, T, s, 9e9), m);
+});

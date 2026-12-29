@@ -190,9 +190,9 @@ const racer = () => Race.RACERS.find((r) => r.id === raceSet.who) || Race.RACERS
 function raceTick() {
   if (!N) return;
   $("#bRace").hidden = false; $("#bRace").textContent = racer().e; $("#bRace").classList.toggle("on", raceSet.on);
-  if (!raceSet.on) { $("#race").hidden = true; if (rivalMark) { rivalMark.remove(); rivalMark = null; } if (raceDrawn) { raceDrawn = ""; map.getSource("race").setData(FC([])); } return; }
+  if (!raceSet.on) { $("#race").hidden = true; if (rivalMark) { rivalMark.remove(); rivalMark = null; } if (dash) dashStop(); if (raceDrawn) { raceDrawn = ""; map.getSource("race").setData(FC([])); } return; }
   const today = day(Date.now());
-  if (!racePlan || raceDay !== today) { racePlan = route.mine ? Race.plan(route.pts, places.pois.map((p) => ({ ...p, km: null })), places.cats, Race.SPEEDS[raceSet.speed], Race.zone(planned.pts, places.pois)) : Race.plan(route.pts, places.pois, places.cats, Race.SPEEDS[raceSet.speed]); race = Race.start(); if (routeState?.base?.day === today) race.coins = routeState.base.coins; raceN = 0; raceDay = today; }
+  if (!racePlan || raceDay !== today) { racePlan = route.mine ? Race.plan(route.pts, places.pois.map((p) => ({ ...p, km: null })), places.cats, Race.SPEEDS[raceSet.speed], Race.zone(planned.pts, places.pois)) : Race.plan(route.pts, places.pois, places.cats, Race.SPEEDS[raceSet.speed]); raceKey = ""; race = Race.start(); if (routeState?.base?.day === today) race.coins = routeState.base.coins; race.coins += bonusToday(); raceN = 0; raceDay = today; }
   const before = race.coins, last = race.last, first = !raceN;
   for (; raceN < myTrack.length; raceN++) if (day(myTrack[raceN][0]) === today && myTrack[raceN][0] >= (routeState?.from || 0)) Race.step(racePlan, race, myTrack[raceN]);
   const me = racer(), c = Race.now(racePlan, race), won = race.coins - before;
@@ -207,6 +207,7 @@ function raceTick() {
   // the won sections turn gold on the map
   const key = Object.entries(race.got).map(([k, v]) => k + v).join();
   if (key !== raceDrawn) { raceDrawn = key; const gold = {}; for (const [k, v] of Object.entries(race.got)) gold[k.slice(1)] = gold[k.slice(1)] || v; map.getSource("race").setData(FC(Object.entries(gold).map(([i, v]) => line(Race.piece(racePlan, +i), { v })))); }
+  if (dash) return dashTick();
   // the strip and the other one on the map
   const at = Date.now(), r = c ? (c.care ? Race.kid(c, race.m) : Race.rival(c, at)) : 0, k = c ? Race.kid(c, race.m) : 0, wait = c && !c.care && r >= 1;
   const say = at < raceUntil ? raceSaid : !c ? "Eik taku – ir pradedam!" : c.care ? "⚠️ Čia nelenktyniaujam: eik atsargiai" : wait ? me.lose : c.goal.n ? `Kas pirmas iki: ${c.goal.n}?` : c.slope > 0.1 ? "⛰️ Įkalnė: ir man sunku!" : me.go;
@@ -226,7 +227,7 @@ const racerButtons = () => `<div class="racers">${Race.RACERS.map((r) => `<butto
 window.raceWith = (id) => { raceSet.who = id; raceSet.on = true; raceSet.asked = true; keepRace(); if (!$("#pop").hidden) unpop(); close(); raceSaid = racer().go; raceUntil = Date.now() + 6000; raceTick(); };
 window.raceSheet = () => {
   const n = race ? race.coins : 0;
-  open("race", `<h2>🏁 Lenktynės</h2><p>🪙 <b>${n}</b> šiandien · tiltai, urvai ir bokštai – po 2–3 🪙, vėliavos – po 1</p>${racerButtons()}
+  open("race", `<h2>🏁 Lenktynės</h2><p>🪙 <b>${n}</b> šiandien · tiltai, urvai ir bokštai – po 2–3 🪙, vėliavos – po 1</p>${dash ? `${dash.again ? '<button class="big" onclick="dashAgain()">🔄 Pradėti iš naujo (1 kartą)</button>' : ""}<button class="big alt" onclick="dashStop()">✕ Baigti šias lenktynes</button>` : `<button class="big" onclick="pickStart()">🏁 Pasirinkti finišą žemėlapyje</button>`}${racerButtons()}
   <p>Bėgti nereikia! Eik ir ilgai nestovėk. Pralaimėjai? Prie kitos vėliavos viskas iš naujo.</p>
   <p>⚠️ Prie tiltų, uolų ir stačiose nuokalnėse <b>nelenktyniaujam</b>: ten moneta už atsargų ėjimą.</p>
   <h3>Varžovo greitis (tėvams)</h3><div class="seg">${["🐌 Labai lėtas", "🚶 Lėtas", "🥾 Normalus"].map((t, i) => `<button class="${raceSet.speed === i ? "on" : ""}" onclick="raceSpeed(${i})">${t}</button>`).join("")}</div>
@@ -234,6 +235,77 @@ window.raceSheet = () => {
 };
 window.raceSpeed = (i) => { raceSet.speed = i; keepRace(); racePlan = null; raceTick(); raceSheet(); };
 window.raceOff = () => { raceSet.on = false; keepRace(); close(); raceTick(); };
+// ---------- a race to his own finish: he taps the map or drags the flag, the other one walks there on the map too
+let dash = null, pick = null, flagMark = null, danger = null;   // dash: { pts, T, s (Race.dashStart), who, again (restarts left), worth }
+const bonusToday = () => { const b = store.get("dashCoins", {}); return b.day === day(Date.now()) ? b.coins : 0; };
+const loadNet = async () => (pathNet ||= Paths.net((await (await fetch(O + "/hike/data/map.json")).json()).features, [planned.pts]));
+const dashKeep = () => store.set("dash", dash);
+function flagAt(p, drag) {
+  if (flagMark) flagMark.remove(); flagMark = null; if (!p) return;
+  const el = document.createElement("div"); el.className = "flag"; el.textContent = "🏁";
+  flagMark = new maplibregl.Marker({ element: el, anchor: "bottom", draggable: drag }).setLngLat([p[0], p[1]]).addTo(map);
+  if (drag) flagMark.on("dragend", () => { const q = flagMark.getLngLat(); pickSet([q.lng, q.lat]); });
+}
+const dashLine = (pts) => map.getSource("dash").setData(FC(pts ? [line(pts.map((q) => [q[0], q[1]]))] : []));
+window.pickStart = async () => {
+  if (!$("#pop").hidden) unpop(); close(); follow = false; turn = false; sideState();
+  pick = { say: "Paliesk žemėlapį – ten bus finišas. Vėliavą gali ir tempti." }; document.body.classList.add("draw"); $("#draw").hidden = false; pickShow();
+  if (info.gps) map.jumpTo({ center: [info.gps.lon, info.gps.lat], zoom: Math.min(16, Math.max(14.5, map.getZoom())) });
+  await loadNet(); if (pick) pickShow();
+};
+function pickShow() {
+  const w = pick.way;
+  $("#draw").innerHTML = `<div class="say">${!pathNet ? "Ruošiu takus…" : w ? `🏁 ${km(w.at(-1)[3])} · ${racer().e} užtruks apie ${hm(Race.pace(w, Race.SPEEDS[raceSet.speed]).at(-1) * 1000)} · laimėsi ${Race.dashWorth(w.at(-1)[3])} 🪙` : esc(pick.say)}</div>
+    ${w ? '<div class="mut" style="margin:0 2px 8px">Gali tempti vėliavą arba paliesti kitą vietą.</div>' : ""}${pick.hard > 20 ? `<div class="warn">⚠️ ${km(pick.hard)} sunkaus tako. Parodyk suaugusiam.</div>` : ""}
+    <div class="row2"><button class="big alt" onclick="pickEnd()">✕</button><button class="big" style="flex:3" onclick="dashGo()" ${w ? "" : "disabled"}>${racer().e} Pradedam!</button></div>`;
+}
+window.pickSet = (p) => {
+  if (!pick || !pathNet) return; const g = info.gps; pick.way = null; pick.hard = 0;
+  if (!g || Date.now() - g.t > 60000) pick.say = "Dar nežinau, kur esi. Palauk palydovų ir paliesk dar kartą.";
+  else {
+    const f = Paths.shortest(pathNet, [g.lon, g.lat], p);
+    if (!f) pick.say = "Ten tako nėra. Paliesk ant tako ar kelio."; else if (f.metres < 60) pick.say = "Per arti! Paliesk toliau."; else if (f.metres > 6000) pick.say = "Per toli! Paliesk arčiau.";
+    else { pick.way = makeRoute(f.pts).pts; pick.hard = f.hard; p = f.pts.at(-1); }
+  }
+  flagAt(p, true); dashLine(pick.way); pickShow();
+};
+window.pickEnd = () => { pick = null; document.body.classList.remove("draw"); $("#draw").hidden = true; flagAt(dash && dash.pts.at(-1), false); dashLine(dash && dash.pts); };
+function dashBegin(pts, again) {
+  dash = { pts, T: Race.pace(pts, Race.SPEEDS[raceSet.speed]), s: Race.dashStart(Date.now()), who: racer().id, again, worth: Race.dashWorth(pts.at(-1)[3]) }; dashKeep();
+  raceSet.on = true; raceSet.asked = true; keepRace(); raceKey = ""; raceSaid = racer().go; raceUntil = Date.now() + 6000; flagAt(pts.at(-1), false); dashLine(pts); raceTick();
+}
+window.dashGo = () => { const w = pick.way; pickEnd(); follow = true; sideState(); dashBegin(w, 1); };
+/** Once per race: the same finish, both start again from where he stands now. */
+window.dashAgain = async () => {
+  if (!dash || !dash.again) return; const g = info.gps, d = dash; if (!g) return; await loadNet();
+  const f = Paths.shortest(pathNet, [g.lon, g.lat], d.pts.at(-1)); if (dash !== d) return; close();
+  if (!f || f.metres < 60) { raceSaid = "Finišas jau čia pat – eik iki galo!"; raceUntil = Date.now() + 5000; return; }
+  dashBegin(makeRoute(f.pts).pts, 0);
+};
+window.dashStop = () => { dash = null; dashKeep(); flagAt(null); dashLine(null); raceKey = ""; if (rivalMark) { rivalMark.remove(); rivalMark = null; } if (sheetNow === "race") close(); };
+function dashTick() {
+  danger ||= Race.zone(planned.pts, places.pois);
+  const s = dash.s, was = s.lastT; let i = myTrack.length; while (i && myTrack[i - 1][0] > s.lastT) i--; for (; i < myTrack.length; i++) Race.dashStep(dash.pts, s, myTrack[i], danger);
+  if (s.lastT !== was) dashKeep();
+  const me = racer(), now = Date.now(), len = dash.pts.at(-1)[3], r = Race.dashRival(dash.pts, dash.T, s, now), there = r >= len;
+  if (s.end) {
+    const won = !there, coins = won ? dash.worth : Math.max(1, Math.floor(dash.worth / 4)); store.set("dashCoins", { day: day(now), coins: bonusToday() + coins }); race.coins += coins; ding(); dashStop();
+    return popup(`<div class="star">${won ? "🏆" : me.e}</div><h2 style="margin:6px 0">${won ? "Valio, tu pirmas!" : "Atėjai iki finišo!"}</h2><p>${won ? `${esc(me.n)} liko už nugaros.` : `${esc(me.n)} šįkart greitesnis, bet tu nepasidavei.`} +${coins} 🪙</p><button class="big" onclick="pickStart()">🏁 Rinktis kitą finišą</button><button class="big alt" onclick="unpop()">Gerai</button>`);
+  }
+  const say = now < raceUntil ? raceSaid : s.care ? `${me.e} palaukia: čia eik atsargiai` : there ? "Jis jau finiše, bet tu irgi ateik!" : r > s.m + 5 ? `Jis priekyje ${km(r - s.m)}` : `Tu priekyje! Liko ${km(len - s.m)}`;
+  const box = $("#race"), k = say + race.coins + dash.again; box.hidden = false; box.className = s.care ? "care" : s.m >= r ? "won" : "";
+  if (raceKey !== k || !box.querySelector(".r")) { raceKey = k; box.innerHTML = `<div class="t"><span>${esc(say)}</span><span>${dash.again ? '<b class="again">🔄 Iš naujo</b> ' : ""}🪙 ${race.coins}</span></div><div class="l"><i class="r"></i><i class="k">🧒</i><i class="f">🏁</i></div>`; }
+  box.querySelector(".r").textContent = me.e; box.querySelector(".r").style.left = (r / len) * 100 + "%"; box.querySelector(".k").style.left = (s.m / len) * 100 + "%";
+  if (!rivalMark) { const el = document.createElement("div"); el.className = "rival"; rivalMark = new maplibregl.Marker({ element: el, anchor: "bottom" }); }
+  const q = dash.pts; let j = 1; while (j < q.length - 1 && q[j][3] < r) j++; const a = q[j - 1], b = q[j], u = Math.max(0, Math.min(1, (r - a[3]) / (b[3] - a[3] || 1)));
+  rivalMark.getElement().textContent = me.e; rivalMark.setLngLat([a[0] + (b[0] - a[0]) * u, a[1] + (b[1] - a[1]) * u]).addTo(map);
+}
+function dashInit() {
+  map.addSource("dash", { type: "geojson", data: FC([]) });
+  map.addLayer({ id: "dash", type: "line", source: "dash", layout: { "line-join": "round", "line-cap": "round" }, paint: { "line-color": "#ff9d00", "line-width": w(11, 4, 18, 12), "line-dasharray": [1.2, 1.4] } });
+  const d = store.get("dash", null); if (!d || Date.now() - d.s.start > 43_200_000) return;
+  dash = d; flagAt(d.pts.at(-1), false); dashLine(d.pts);
+}
 function raceAsk() {
   if (!N || raceSet.asked || !$("#pop").hidden) return;
   raceSet.asked = true; keepRace(); popup(`<h2 style="margin:0">🏁 Su kuo lenktyniausi?</h2><p>Aplenk jį iki vėliavos ir gauk 🪙. Bėgti nereikia – tik ilgai nestovėk!</p>${racerButtons()}<button class="big alt" onclick="unpop()">Ne dabar</button>`);
@@ -514,7 +586,7 @@ async function drawStart() {
   draw = { parts: [], stroke: null, say: "Pirštu nupiešk, kur nori eiti." };
   document.body.classList.add("draw"); $("#draw").hidden = false;
   map.dragPan.disable(); map.doubleClickZoom.disable(); map.touchZoomRotate.disableRotation(); map.touchPitch.disable(); drawShow();
-  if (!pathNet) { const m = await (await fetch(O + "/hike/data/map.json")).json(); pathNet = Paths.net(m.features, [planned.pts]); if (draw) drawShow(); }
+  if (!pathNet) { await loadNet(); if (draw) drawShow(); }
 }
 function drawEnd() {
   draw = null; document.body.classList.remove("draw"); $("#draw").hidden = true;
@@ -556,7 +628,7 @@ function drawInput() {
   map.on("mousedown", down); map.on("mousemove", move); map.on("mouseup", up);
 }
 /** The coins of today stay: the race on the new route starts with them, and counts only from now on. */
-function drawSave(r) { store.set(ROUTE, { ...(r || {}), from: Date.now(), base: { day: day(Date.now()), coins: race ? race.coins : routeState?.base?.day === day(Date.now()) ? routeState.base.coins : 0 } }); location.reload(); }
+function drawSave(r) { const had = race ? race.coins : null; if (had != null) store.set("dashCoins", {}); store.set(ROUTE, { ...(r || {}), from: Date.now(), base: { day: day(Date.now()), coins: race ? race.coins : routeState?.base?.day === day(Date.now()) ? routeState.base.coins : 0 } }); location.reload(); }
 window.drawGo = () => { if (draw.route) drawSave(draw.route); };
 window.drawOld = () => (N || !token ? drawSave(null) : sendRoute(null));
 /** From a parent's phone: to the Z1 and the other phones. They get it with their next sync; here it is taken at once. */
@@ -570,7 +642,7 @@ async function sendRoute(pts, r = null) {
 }
 /** A route somebody sent: taken when nothing is open, then the page starts again with it and says whose it is. */
 function takeRoute() {
-  const r = others.route; if (!r || r.at <= store.get("routeSeen", 0) || draw || sheetNow || !$("#pop").hidden) return;
+  const r = others.route; if (!r || r.at <= store.get("routeSeen", 0) || draw || pick || sheetNow || !$("#pop").hidden) return;
   const next = r.pts && r.pts.length > 1 ? makeRoute(r.pts) : null;
   store.set("routeSeen", r.at); store.set("routeNews", { by: r.by, km: next && next.km, up: next && next.up }); drawSave(next);
 }
@@ -594,7 +666,7 @@ function tickNative() {
   if (walkNew && Date.now() - walkAt > 10000) { walkNew = false; drawTracks(); }
   drawMe(); chips(); raceTick();
   takeRoute();
-  if (info.newPage && !draw && !sheetNow && $("#pop").hidden) N.reload();   // a newer page has arrived over Wi-Fi
+  if (info.newPage && !draw && !pick && !sheetNow && $("#pop").hidden) N.reload();   // a newer page has arrived over Wi-Fi
 }
 let pulling = false;
 async function pull() {
@@ -645,7 +717,7 @@ function ground() {
 
 // ---------- tap anything
 function tapped(e) {
-  if (draw) return;
+  if (draw) return; if (pick) return pickSet([e.lngLat.lng, e.lngLat.lat]);
   const box = [[e.point.x - 14, e.point.y - 14], [e.point.x + 14, e.point.y + 14]], q = (ids) => map.queryRenderedFeatures(box, { layers: ids.filter((i) => map.getLayer(i)) });
   const p = q(["star", "poi", "poi2", "t-place"])[0]; if (p) return placeCard(p.properties.id);
   const m = q(["found"])[0]; if (m) return foundCard(m.properties.id);
@@ -698,6 +770,7 @@ async function start() {
   window.hikeBack = () => { if (!$("#pop").hidden) window.unpop(); else if (sheetNow) close(); };
   sideState();
   drawInput(); $("#bDraw").onclick = drawStart;
+  if (N) { dashInit(); $("#race").addEventListener("click", (e) => { if (e.target.closest(".again")) { e.stopImmediatePropagation(); dashAgain(); } }); }
   $("#race").onclick = $("#bRace").onclick = () => raceSheet();
   routeNews();
   if (N) { tickNative(); N.ready(); if ($("#pop").hidden) raceAsk(); setInterval(() => { if (!document.hidden) tickNative(); }, 1000); }
