@@ -15,7 +15,7 @@ const day = (t) => { const d = new Date(t); return `${d.getFullYear()}-${String(
 // ---------- access (web only): /hike#t=<token>, kept on this device
 if (!N) {
   const t = new URLSearchParams(location.hash.slice(1)).get("t");
-  if (t) { localStorage.setItem("hike.token", t); history.replaceState(null, "", location.pathname); }
+  if (t) { localStorage.setItem("hike.token", t); /* the link stays in the address: an iPhone Home Screen icon has its own storage and opens exactly this address */ }
   addEventListener("hashchange", () => { if (location.hash.includes("t=")) location.reload(); });   // the link opened again in the same tab
   if ("serviceWorker" in navigator) navigator.serviceWorker.register("/hike/sw.js", { scope: "/hike" }).catch(() => {});
 }
