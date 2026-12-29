@@ -122,7 +122,18 @@
     }
     return { runs, done, left: total - done, up, m, back: null };
   }
-  const api = { covered, heightColor, heightLines, dist, heights, segments, climb, trackProfile, onRoute };
+  /** The track without the drives: a stretch of 150 m or more within a minute, or between two points, faster than 9 km/h is a car;
+      with the two minutes round it (looking for the way out of the car park), and short stops between two such stretches. */
+  function onFoot(pts) {
+    const car = []; let a = 0;
+    for (let i = 1; i < pts.length; i++) {
+      while (a < i - 1 && pts[i][0] - pts[a][0] > 60000) a++;
+      const run = dist([pts[a][1], pts[a][2]], [pts[i][1], pts[i][2]]);   // as the crow flies: one bad fix is no car
+      const s = (pts[i][0] - pts[a][0]) / 1000; if (run >= 150 && s > 0 && run / s > 2.5) { const l = car[car.length - 1], f = pts[a][0] - 120000, t = pts[i][0] + 120000; if (l && f - l[1] < 480000) l[1] = t; else car.push([f, t]); }
+    }
+    return car.length ? pts.filter((p) => !car.some((c) => p[0] >= c[0] && p[0] <= c[1])) : pts;
+  }
+  const api = { onFoot, covered, heightColor, heightLines, dist, heights, segments, climb, trackProfile, onRoute };
   if (typeof module !== "undefined" && module.exports) module.exports = api;
   else root.Geo = api;
 })(typeof self !== "undefined" ? self : this);

@@ -146,7 +146,9 @@ function drawPlaces() {
 }
 const days = () => [...new Set(currentPoints().map((p) => day(p[0])))].sort().reverse();
 /** On the web: the track of whoever is chosen (the Z1 first). On the Z1: its own. */
-const currentPoints = () => (N || viewer === "me" ? myTrack : others.points[viewer] || []);
+const footOf = new Map();   // walked only, no drives; worked out again when a track has grown
+const foot = (k, ps) => { const c = footOf.get(k); if (c && c.n === ps.length && c.t === ps.at(-1)?.[0]) return c.r; const r = Geo.onFoot(ps); footOf.set(k, { n: ps.length, t: ps.at(-1)?.[0], r }); return r; };
+const currentPoints = () => (N || viewer === "me" ? foot("me", myTrack) : foot(viewer, others.points[viewer] || []));
 function shownPoints() {
   const all = currentPoints(), ds = days(), d = chosenDay || (N ? day(Date.now()) : ds[0]);
   return d === "all" ? all : all.filter((p) => day(p[0]) === d);
@@ -158,7 +160,7 @@ function drawTracks() {
   walkAt = Date.now();
   map.getSource("walk").setData(FC(Geo.segments(shownPoints()).filter((s) => s.length > 1).map((s) => heightLine(Geo.trackProfile(s, eleAt).pts.map((p) => [p[2], p[3], p[1]]))).flat()));
   const o = []; const today = day(Date.now());
-  for (const [k, ps] of Object.entries(others.points)) if (k !== viewer && k !== (info.who || who)) for (const s of Geo.segments(ps.filter((p) => day(p[0]) === today))) if (s.length > 1) o.push(line(s.map((p) => [p[1], p[2]])));
+  for (const [k, ps] of Object.entries(others.points)) if (k !== viewer && k !== (info.who || who)) for (const s of Geo.segments(foot(k, ps).filter((p) => day(p[0]) === today))) if (s.length > 1) o.push(line(s.map((p) => [p[1], p[2]])));
   const k = JSON.stringify(o); if (k !== othersDrawn) { othersDrawn = k; map.getSource("others").setData(FC(o)); }   // every rebuilt line costs the Z1 a lot
 }
 const whoMarks = {};
@@ -200,6 +202,7 @@ function raceBase() {
 const modeButtons = (fn) => `<div class="seg">${[[1, "🚶 Ėjimas"], [2, "🏃 Lenktynės ×2 🪙"], [0, "🐌 Lėtai"]].map(([i, t]) => `<button class="${raceSet.speed === i ? "on" : ""}" onclick="${fn}(${i})">${t}</button>`).join("")}</div>`;
 function raceTick() {
   if (!N) return;
+  if (!info.recording) { $("#race").hidden = $("#bRace").hidden = true; if (rivalMark) { rivalMark.remove(); rivalMark = null; } return; }
   $("#bRace").hidden = false; $("#bRace").textContent = racer().e; $("#bRace").classList.toggle("on", raceSet.on);
   if (!raceSet.on) { $("#race").hidden = true; if (rivalMark) { rivalMark.remove(); rivalMark = null; } if (dash) dashStop(); if (raceDrawn) { raceDrawn = ""; map.getSource("race").setData(FC([])); } return; }
   const today = day(Date.now());
@@ -360,13 +363,14 @@ function drawMe() {
 }
 /** What is walked and left today, worked out again only when the track has grown. */
 let cov = null, covN = -1, covAt = 0;
-const covNow = () => { if (!cov || covN > myTrack.length || (covN !== myTrack.length && Date.now() - covAt > 15000)) { covAt = Date.now(); covN = myTrack.length; const t = day(Date.now()); cov = Geo.covered(route.pts, myTrack.filter((p) => day(p[0]) === t && p[0] >= (route.mine ? route.from : 0))); } return cov; };
+const covNow = () => { if (!cov || covN > myTrack.length || (covN !== myTrack.length && Date.now() - covAt > 15000)) { covAt = Date.now(); covN = myTrack.length; const t = day(Date.now()); cov = Geo.covered(route.pts, foot("me", myTrack).filter((p) => day(p[0]) === t && p[0] >= (route.mine ? route.from : 0))); } return cov; };
 function chips() {
   const c = [], g = info.gps, fresh = g && Date.now() - g.t < 60000;
   if (N) {
     if (info.rest) c.push(`<button class="chip" onclick="rest(false)">😴 GPS miega · Pažadinti</button>`);
-    else c.push(info.recording ? (fresh ? `<span class="chip">🛰️ ±${Math.round(g.acc)} m</span>` : `<span class="chip warn">🛰️ Ieškau palydovų… ${info.sats || 0}</span>`) : `<span class="chip warn">⏸️ Kelias neįrašomas</span>`);
+    else c.push(info.recording ? (fresh ? `<span class="chip">🛰️ ±${Math.round(g.acc)} m</span>` : `<span class="chip warn">🛰️ Ieškau palydovų… ${info.sats || 0}</span>`) : `<button class="chip warn" onclick="walkGo()">▶️ Pradėti žygį</button>`);
     c.push(`<span class="chip ${info.battery < 20 ? "warn" : ""}">🔋 ${info.battery}%</span>`);
+    if (info.recording && myTrack.length > 20) c.push(`<button class="chip" onclick="walkEnd()">🏁 Baigti žygį</button>`);
     c.push(info.online ? `<span class="chip">🌐 ${info.pending ? "Siunčiu " + info.pending : "Prisijungta"}</span>` : `<span class="chip dim">✈️ Be interneto</span>`);
   } else {
     const p = others.people.find((x) => x.who === viewer);
@@ -424,12 +428,22 @@ function layersSheet() {
   $("#body").querySelectorAll("[data-layer]").forEach((b) => (b.onclick = () => { layers[b.dataset.layer] = !layers[b.dataset.layer]; b.classList.toggle("on"); applyLayers(); }));
 }
 // GPS sleeps until he walks or taps (older app versions have no pause)
+// ---------- the end of the walk: GPS off for good (movement does not wake it, unlike a pause) until "Pradėti žygį"
+window.walkEnd = () => popup(`<h2 style="margin:0">🏁 Baigti žygį?</h2><p>GPS išsijungs, kelias nebebus įrašomas. Viskas, kas surinkta, lieka.</p><button class="big" onclick="walkDone()">Taip, baigti</button><button class="big alt" onclick="unpop()">Ne, einam toliau</button>`);
+window.walkDone = (car = false) => {
+  if (info.recording) N.setRecording(false); info.recording = false; N.syncNow(); if (dash) dashStop();
+  const t = day(Date.now()), w = Geo.trackProfile(foot("me", myTrack).filter((p) => day(p[0]) === t), eleAt), f = Object.values(finds).length, ph = photos.filter((p) => day(p.t) === t).length;
+  chips(); raceTick();
+  popup(`<div class="star">${car ? "🚗" : "🏆"}</div><h2 style="margin:6px 0">${car ? "Važiuojate? Žygis baigtas!" : "Žygis baigtas!"}</h2><div class="stats">${[["Nueita", km(w.m)], ["Įkopta", "↑ " + w.up + " m"], ["Laikas", hm(w.ms)], ["Radiniai", `⭐ ${f}`], ["Monetos", `🪙 ${race ? race.coins : 0}`], ["Nuotraukos", `📷 ${ph}`]].map(([a, b]) => `<div><b>${b}</b>${a}</div>`).join("")}</div>
+    <button class="big" onclick="unpop()">Valio!</button>${car ? `<button class="big alt" onclick="unpop();walkGo()">▶️ Ne, dar einam</button>` : ""}<button class="big alt" onclick="HikeNative.backToCamper()">🚐 Grąžinti kemperio ekraną</button>`);
+};
+window.walkGo = () => { N.setRecording(true); info.recording = true; if (sheetNow === "more") close(); chips(); raceTick(); };
 window.rest = (on) => { N.pause(on); info.rest = on ? "asked" : null; chips(); if (on) { close(); popup(`<div class="star">😴</div><h2 style="margin:6px 0">Pauzė</h2><p>GPS miega ir taupo bateriją. Pradėsi eiti – pabus pats.</p><p>Išjunk ekraną šoniniu mygtuku.</p><button class="big" onclick="unpop()">Gerai</button>`); } else if (sheetNow === "more") moreSheet(); };
 function moreSheet() {
   const g = info.gps, ps = allPhotos();
   open("more", `<h2>Daugiau</h2>
   <button class="row" onclick="photosSheet()"><span class="e">🖼️</span><span class="g"><b>Nuotraukos</b><span class="mut">${ps.length}</span></span></button>
-  ${N ? `<button class="row ${info.recording ? "on" : ""}" id="mRec"><span class="e">🥾</span><span class="g"><b>Įrašyti mano kelią</b><span class="mut">Veikia ir išjungus ekraną</span></span><span class="sw"></span></button>
+  ${N ? `<button class="big" style="margin-bottom:10px" onclick="${info.recording ? "walkEnd()" : "walkGo()"}">${info.recording ? "🏁 Baigti žygį" : "▶️ Pradėti žygį"}</button><button class="row ${info.recording ? "on" : ""}" id="mRec"><span class="e">🥾</span><span class="g"><b>Įrašyti mano kelią</b><span class="mut">Veikia ir išjungus ekraną</span></span><span class="sw"></span></button>
   ${N.pause && info.recording ? `<button class="row ${info.rest ? "on" : ""}" onclick="rest(${!info.rest})"><span class="e">😴</span><span class="g"><b>Pauzė: ilsimės</b><span class="mut">Taupo bateriją, pabunda pradėjus eiti</span></span><span class="sw"></span></button>` : ""}
   <button class="row" id="mSync"><span class="e">🔄</span><span class="g"><b>Siųsti tėvams ir atsinaujinti</b><span class="mut">${info.online ? (info.pending ? `Liko išsiųsti: ${info.pending}` : `Viskas išsiųsta${info.lastSync ? " " + ago(info.lastSync) : ""}`) : `Išsius pats, kai bus Wi-Fi (${info.pending || 0})`}</span></span></button>
   <button class="row" onclick="HikeNative.wifi()"><span class="e">📶</span><span class="g"><b>Wi-Fi</b><span class="mut">${info.online ? "Prisijungta" : "Prisijunk prie tėvų telefono"}</span></span></button>`
@@ -683,6 +697,7 @@ function tickNative() {
   }
   if (walkNew && Date.now() - walkAt > 10000) { walkNew = false; drawTracks(); }
   drawMe(); chips(); raceTick();
+  if (info.ended && info.ended !== store.get("endedSeen", 0) && !info.recording && $("#pop").hidden && !sheetNow) { store.set("endedSeen", info.ended); walkDone(true); }   // the app noticed a car
   takeRoute();
   if (info.newPage && !draw && !pick && !sheetNow && $("#pop").hidden) N.reload();   // a newer page has arrived over Wi-Fi
 }

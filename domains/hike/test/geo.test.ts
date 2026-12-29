@@ -64,3 +64,11 @@ test("turned round half-way: left is the way home; turned again: the loop", () =
   assert.equal(Geo.covered(route.pts, [...go(240, 2740), ...go(2740, 2100), ...go(2100, 2300)]).back, null);
   near(Geo.covered(route.pts, [...go(240, 2740), ...go(2740, 240)]).left, 0);
 });
+test("a drive home is not part of the walk", () => {
+  const o: number[][] = []; let t = 1.8e12, x = 0; const go = (n: number, m: number, s: number) => { for (let i = 0; i < n; i++) { t += s * 1000; x += m; o.push([t, -3.53 + x / 88760, 37.13, 0, 5]); } };
+  go(200, 5, 5); const walked = o.length, end = t; go(30, 5, 7);   // a bit about the car park
+  go(8, 60, 5); go(3, 400, 40); go(1, 5, 120); go(6, 90, 8);
+  const f = Geo.onFoot(o); assert.ok(f.length >= walked - 1 && f.length <= walked + 30); assert.ok(f.at(-1)[0] <= end + 210_000); assert.ok(f.every((p: number[]) => o.includes(p)));
+  const w = o.slice(0, walked); assert.equal(Geo.onFoot(w), w);
+  const jump = w.map((p, i) => (i === 90 ? [p[0], p[1] + 60 / 88760, p[2], 0, 30] : p)); assert.equal(Geo.onFoot(jump).length, jump.length);   // one bad fix is no car
+});
