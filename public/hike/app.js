@@ -71,12 +71,12 @@ function style() {
   add("path-hard", "paths", "line", "map", ["all", kind("path"), ["has", "d"]], { "line-color": "#b3261e", "line-width": w(12, 0.8, 18, 4), "line-dasharray": [2.5, 1.5] });
   add("steps", "paths", "line", "map", kind("steps"), { "line-color": "#7c4a1e", "line-width": w(13, 1.5, 18, 7), "line-dasharray": [0.5, 0.4] });
   add("plan-c", "always", "line", "route", null, { "line-color": "#fff", "line-width": w(11, 4, 18, 13), "line-opacity": 0.9 }, { "line-join": "round", "line-cap": "round" });
-  add("plan", "always", "line", "route", null, { "line-color": PLAN, "line-width": w(11, 2.4, 18, 8) }, { "line-join": "round", "line-cap": "round" });
+  add("plan", "always", "line", "route", null, { "line-color": ["get", "c"], "line-width": w(11, 2.4, 18, 8) }, { "line-join": "round", "line-cap": "round" });
   add("other-l", "always", "line", "others", null, { "line-color": "#0f7a8a", "line-width": w(11, 2, 18, 6) }, { "line-join": "round" });
-  add("walk-c", "always", "line", "walk", null, { "line-color": "#fff", "line-width": w(11, 3.4, 18, 9) }, { "line-join": "round", "line-cap": "round" });
-  add("walk", "always", "line", "walk", null, { "line-color": WALK, "line-width": w(11, 2.2, 18, 6) }, { "line-join": "round", "line-cap": "round" });
+  add("walk-c", "always", "line", "walk", null, { "line-color": "#1d2420", "line-width": w(11, 5, 18, 14) }, { "line-join": "round", "line-cap": "round" });
+  add("walk", "always", "line", "walk", null, { "line-color": ["get", "c"], "line-width": w(11, 3.2, 18, 9) }, { "line-join": "round", "line-cap": "round" });
   add("back", "always", "line", "back", null, { "line-color": "#b3261e", "line-width": 3, "line-dasharray": [1, 1.5] });
-  add("arrow", "always", "symbol", "route", null, {}, { "symbol-placement": "line", "symbol-spacing": 130, "icon-image": "arrow", "icon-size": w(12, 0.16, 17, 0.42), "icon-allow-overlap": true, "icon-rotation-alignment": "map" });
+  add("arrow", "always", "symbol", "way", null, {}, { "symbol-placement": "line", "symbol-spacing": 130, "icon-image": "arrow", "icon-size": w(12, 0.16, 17, 0.42), "icon-allow-overlap": true, "icon-rotation-alignment": "map" });
   const halo = { "text-color": "#2b332d", "text-halo-color": "#fffffff0", "text-halo-width": 1.6 }, font = { "text-font": ["Noto Sans Medium"] };
   add("t-water", "water", "symbol", "map", ["all", kind("river", "stream", "canal"), ["has", "n"]], { ...halo, "text-color": "#1f6ea6" }, { ...font, "symbol-placement": "line", "text-field": ["get", "n"], "text-size": 12, "symbol-spacing": 350 }, { minzoom: 13.5 });
   add("t-path", "paths", "symbol", "map", ["all", kind("path", "track", "road", "steps"), ["has", "n"]], { ...halo, "text-color": "#5d4127" }, { ...font, "symbol-placement": "line", "text-field": ["get", "n"], "text-size": 11, "symbol-spacing": 400 }, { minzoom: 14.5 });
@@ -95,7 +95,7 @@ function style() {
   return {
     version: 8, glyphs: O + "/hike/fonts/{fontstack}/{range}.pbf",
     sources: { topo: src(tiles.topo, 17, ign), sat: src(tiles.sat, 18, ign), osm: src(tiles.osm, 18, osm), dem, dem3: { ...dem },
-      map: { ...gj(osm), tolerance: 0.3 }, contours: gj(ign), route: gj(), walk: gj(), others: gj(), back: gj(), found: gj(), places: gj(), seen: gj("iNaturalist") },
+      map: { ...gj(osm), tolerance: 0.3 }, contours: gj(ign), route: gj(), way: gj(), walk: gj(), others: gj(), back: gj(), found: gj(), places: gj(), seen: gj("iNaturalist") },
     layers: L,
   };
 }
@@ -146,8 +146,10 @@ function shownPoints() {
   const all = currentPoints(), ds = days(), d = chosenDay || (N ? day(Date.now()) : ds[0]);
   return d === "all" ? all : all.filter((p) => day(p[0]) === d);
 }
+/** Coloured by height, purple (low) to red (high), on the trail's own scale: the plan with a white edge, what he walked thicker with a dark one. */
+const heightLine = (pts) => Geo.heightLines(pts, route.min, route.max).map((x) => line(x.pts, { c: x.c }));
 function drawTracks() {
-  map.getSource("walk").setData(FC(Geo.segments(shownPoints()).filter((s) => s.length > 1).map((s) => line(s.map((p) => [p[1], p[2]])))));
+  map.getSource("walk").setData(FC(Geo.segments(shownPoints()).filter((s) => s.length > 1).map((s) => heightLine(Geo.trackProfile(s, eleAt).pts.map((p) => [p[2], p[3], p[1]]))).flat()));
   const o = []; const today = day(Date.now());
   for (const [k, ps] of Object.entries(others.points)) if (k !== viewer && k !== (info.who || who)) for (const s of Geo.segments(ps.filter((p) => day(p[0]) === today))) if (s.length > 1) o.push(line(s.map((p) => [p[1], p[2]])));
   map.getSource("others").setData(FC(o));
@@ -379,8 +381,9 @@ function drawProfile(cv, pts, color, here, sel) {
   g.textAlign = "center"; const sx = total > 6000 ? 2000 : total > 2500 ? 1000 : total > 1000 ? 500 : total > 300 ? 100 : 50;
   for (let m = 0; m <= total; m += sx) g.fillText(total > 1000 ? String(m / 1000).replace(".", ",") + (m + sx > total ? " km" : "") : m + (m + sx > total ? " m" : ""), Math.min(X(m), W - R - 12), H - 8);
   g.beginPath(); pts.forEach((p, i) => (i ? g.lineTo(X(p[0]), Y(p[1])) : g.moveTo(X(p[0]), Y(p[1]))));
-  g.strokeStyle = color; g.lineWidth = 2; g.lineJoin = "round"; g.stroke();
-  g.lineTo(X(total), H - B); g.lineTo(X(pts[0][0]), H - B); g.closePath(); g.globalAlpha = 0.16; g.fillStyle = color; g.fill(); g.globalAlpha = 1;
+  const paint = g.createLinearGradient(0, Y(route.min), 0, Y(route.max)); for (const u of [0, 0.5, 1]) paint.addColorStop(u, Geo.heightColor(u));   // the same colours as on the map
+  g.strokeStyle = paint; g.lineWidth = 3; g.lineJoin = "round"; g.stroke();
+  g.lineTo(X(total), H - B); g.lineTo(X(pts[0][0]), H - B); g.closePath(); g.globalAlpha = 0.25; g.fillStyle = paint; g.fill(); g.globalAlpha = 1;
   const dot = (p, c) => { g.beginPath(); g.arc(X(p[0]), Y(p[1]), 6, 0, 7); g.fillStyle = c; g.fill(); g.lineWidth = 2; g.strokeStyle = "#fff"; g.stroke(); };
   if (here) { dot(here, "#1a73e8"); if (!sel) { g.fillStyle = "#1d2420"; g.font = "600 12px system-ui,sans-serif"; g.textAlign = X(here[0]) > W - 70 ? "right" : X(here[0]) < 90 ? "left" : "center"; g.fillText(N || color === PLAN || viewer === me() ? "Tu čia" : viewer, X(here[0]), Math.max(8, Y(here[1]) - 15)); } }
   if (sel) {
@@ -550,7 +553,8 @@ async function start() {
   arrowIcon();
   map.addSource("race", { type: "geojson", data: FC([]) });
   map.addLayer({ id: "race", type: "line", source: "race", layout: { "line-join": "round", "line-cap": "round" }, paint: { "line-color": ["case", ["==", ["get", "v"], 1], "#ffc400", "#9aa6b5"], "line-width": w(11, 7, 18, 22) } }, "walk-c");
-  map.getSource("route").setData(FC([line(ls.map((q) => [q[0], q[1]]))]));
+  map.getSource("way").setData(FC([line(ls.map((q) => [q[0], q[1]]))]));   // whole, for the arrows along it
+  map.getSource("route").setData(FC(heightLine(ls)));
   for (const f of ["map", "contours"]) map.getSource(f).setData(O + `/hike/data/${f}.json`);
   const byId = Object.fromEntries(nature.items.map((s) => [s.id, s]));
   map.getSource("seen").setData(FC(places.seen.filter((s) => byId[s[0]]).map((s) => { const i = "n-" + byId[s[0]].e; icon(i, byId[s[0]].e, "#1c8a4b", "#e6f6e9"); return pt([s[1], s[2]], { id: s[0], i }); })));

@@ -31,3 +31,9 @@ test("every find on the route can be reached (40 m)", () => {
   const far = pois.filter((p: { s?: number }) => p.s).filter((p: { p: number[] }) => Geo.onRoute(route.pts, p.p, null).off > 35).map((p: { id: string }) => p.id);
   assert.deepEqual(far, []);
 });
+test("height colours: purple at the bottom, red at the top, one unbroken line", () => {
+  assert.equal(Geo.heightColor(0), "rgb(112,48,240)"); assert.equal(Geo.heightColor(1), "rgb(255,30,30)"); assert.equal(Geo.heightColor(9), "rgb(255,30,30)");
+  const l = Geo.heightLines(route.pts, route.min, route.max);
+  assert.ok(new Set(l.map((x: { c: string }) => x.c)).size > 20);
+  l.slice(1).forEach((x: { pts: number[][] }, i: number) => assert.deepEqual(x.pts[0], l[i].pts.at(-1)));
+});

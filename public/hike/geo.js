@@ -76,7 +76,22 @@
     }
     return best;
   }
-  const api = { dist, heights, segments, climb, trackProfile, onRoute };
+  /** Height as a colour: 0 = the trail's lowest point (purple) … 1 = its highest (red), through magenta. The car's map uses the same. */
+  function heightColor(u) {
+    const S = [[112, 48, 240], [226, 40, 190], [255, 30, 30]], x = Math.max(0, Math.min(1, u)) * 2, i = x < 1 ? 0 : 1;
+    return "rgb(" + S[i].map((a, k) => Math.round(a + (S[i + 1][k] - a) * (x - i))).join(",") + ")";
+  }
+  /** A line [lon, lat, height] cut into pieces of one colour each, joined end to end. */
+  function heightLines(pts, lo, hi, bands = 24) {
+    const out = []; let b0 = -1;
+    for (let i = 1; i < pts.length; i++) {
+      const z = (pts[i - 1][2] + pts[i][2]) / 2, b = Math.max(0, Math.min(bands - 1, Math.floor(((z - lo) / (hi - lo || 1)) * bands)));
+      if (b !== b0) { out.push({ c: heightColor(b / (bands - 1)), pts: [[pts[i - 1][0], pts[i - 1][1]]] }); b0 = b; }
+      out[out.length - 1].pts.push([pts[i][0], pts[i][1]]);
+    }
+    return out;
+  }
+  const api = { heightColor, heightLines, dist, heights, segments, climb, trackProfile, onRoute };
   if (typeof module !== "undefined" && module.exports) module.exports = api;
   else root.Geo = api;
 })(typeof self !== "undefined" ? self : this);
