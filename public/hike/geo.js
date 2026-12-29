@@ -92,10 +92,11 @@
     return out;
   }
   /** How much of the planned route is walked. Points [t, lon, lat] → { runs: [[m0, m1]…] walked, done, left (metres), up: climb left,
-      m: where on the route now or null }. Whichever way round, and wherever he joined it. */
+      m: where on the route now or null, back }. Whichever way round, and wherever he joined it. Turned round and going home
+      (`back` = [where he joined, the furthest point]): walked = there and back, left and up = to where he joined. */
   function covered(route, pts, near = 80, cell = 20) {
     const total = route[route.length - 1][3], n = Math.ceil(total / cell), on = new Array(n).fill(false);
-    let last = null, at = null, m = null, dir = 1, turn = null;
+    let last = null, at = null, m = null, dir = 1, turn = null, m0 = null, far = null;
     for (const p of pts) {
       if (last && dist([p[1], p[2]], [last[1], last[2]]) < 8) continue;
       last = p;
@@ -104,6 +105,7 @@
       for (let i = Math.floor(Math.min(a, r.m) / cell); i <= Math.min(n - 1, Math.floor(Math.max(a, r.m) / cell)); i++) on[i] = true;
       if (turn == null || a === r.m) turn = r.m; else if (Math.abs(r.m - turn) > 60) { dir = Math.sign(r.m - turn); turn = r.m; }
       at = m = r.m;
+      if (m0 == null) m0 = far = m; else if (Math.abs(m - m0) > Math.abs(far - m0)) far = m;
     }
     const runs = [], rest = []; let done = 0;
     for (let i = 0; i < n; i++) {
@@ -113,7 +115,12 @@
     }
     let up = 0;
     for (const [a, b] of rest) { const es = route.filter((q) => q[3] >= a && q[3] <= b).map((q) => q[2]); if (es.length > 1) up += climb(es)[dir > 0 ? "up" : "down"]; }
-    return { runs, done, left: total - done, up, m };
+    const home = at != null && dir === Math.sign(m0 - far) && Math.abs(far - at) > 150 && Math.abs(far - m0) - Math.abs(far - at) > -60;
+    if (home) {
+      const es = route.filter((q) => q[3] >= Math.min(m0, at) && q[3] <= Math.max(m0, at)).map((q) => q[2]);
+      return { runs, done: Math.abs(far - m0) + Math.abs(far - at), left: Math.abs(at - m0), up: es.length > 1 ? climb(es)[dir > 0 ? "up" : "down"] : 0, m, back: [m0, far] };
+    }
+    return { runs, done, left: total - done, up, m, back: null };
   }
   const api = { covered, heightColor, heightLines, dist, heights, segments, climb, trackProfile, onRoute };
   if (typeof module !== "undefined" && module.exports) module.exports = api;

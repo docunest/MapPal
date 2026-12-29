@@ -51,6 +51,16 @@ test("walked part of the route: from the start, backwards, joined in the middle,
   const f = Geo.covered(route.pts, go(0, 2000)); near(f.done, 2000); near(f.done + f.left, total, 1); near(f.m, 2000); assert.equal(f.runs.length, 1); assert.ok(f.up > 200 && f.up < route.up + 60);
   const mid = Geo.covered(route.pts, go(1500, 3000)); near(mid.done, 1500); assert.equal(mid.runs.length, 1); near(mid.runs[0][0], 1500);
   const back = Geo.covered(route.pts, go(3000, 1500)); near(back.done, 1500); near(back.m, 1500);
-  const twice = Geo.covered(route.pts, [...go(1000, 1500), ...go(1500, 1000)]); near(twice.done, 500);
+  const twice = Geo.covered(route.pts, [...go(1000, 1500), ...go(1500, 1000)]); near(twice.done, 1000); near(twice.left, 0);   // there and back
   const none = Geo.covered(route.pts, [[0, -3.7, 37.3]]); assert.equal(none.done, 0); assert.equal(none.m, null); assert.deepEqual(none.runs, []);
+});
+test("turned round half-way: left is the way home; turned again: the loop", () => {
+  const at = (m: number) => route.pts.reduce((a: number[], b: number[]) => (Math.abs(b[3] - m) < Math.abs(a[3] - m) ? b : a));
+  const go = (a: number, b: number) => { const o: number[][] = []; for (let m = a, i = 0; a < b ? m <= b : m >= b; m += a < b ? 15 : -15) { const q = at(m); o.push([i++ * 1e4, q[0], q[1]]); } return o; };
+  const near = (x: number, y: number, d = 60) => assert.ok(Math.abs(x - y) < d, x + " ~ " + y);
+  const h = Geo.covered(route.pts, [...go(240, 2740), ...go(2740, 2100)]);
+  near(h.left, 1860); near(h.done, 3140); near(h.back[0], 240); near(h.back[1], 2740); assert.ok(h.up < 80);
+  assert.equal(Geo.covered(route.pts, [...go(240, 2740), ...go(2740, 2680)]).back, null);   // only looked back
+  assert.equal(Geo.covered(route.pts, [...go(240, 2740), ...go(2740, 2100), ...go(2100, 2300)]).back, null);
+  near(Geo.covered(route.pts, [...go(240, 2740), ...go(2740, 240)]).left, 0);
 });

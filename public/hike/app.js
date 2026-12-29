@@ -261,6 +261,9 @@ function drawMe() {
   const l = N && info.recording && !info.rest && myTrack.at(-1), d = l ? Geo.dist([l[1], l[2]], [g.lon, g.lat]) : 0, on = d > 3 && d < 300 && g.acc < 100 && Date.now() - l[0] < 6e5, to = on ? [l[0], g.lon, g.lat].join() : "";
   if (to !== tailTo) { tailTo = to; const z = eleAt(g.lon, g.lat) ?? route.min; map.getSource("tail").setData(FC(on ? heightLine([[l[1], l[2], z], [g.lon, g.lat, z]]) : [])); }
 }
+/** What is walked and left today, worked out again only when the track has grown. */
+let cov = null, covN = -1;
+const covNow = () => { if (covN !== myTrack.length) { covN = myTrack.length; const t = day(Date.now()); cov = Geo.covered(route.pts, myTrack.filter((p) => day(p[0]) === t)); } return cov; };
 function chips() {
   const c = [], g = info.gps, fresh = g && Date.now() - g.t < 60000;
   if (N) {
@@ -276,7 +279,10 @@ function chips() {
     if (!info.online) c.push('<span class="chip dim">✈️ Be interneto</span>');
     if (sharing) c.push('<span class="chip">📍 Daliniesi vieta</span>');
   }
-  if (fresh && info.route && info.route.off < 60) c.push(`<span class="chip">🏁 Liko ${km(route.pts.at(-1)[3] - info.route.m)}</span>`);
+  if (fresh && info.route && info.route.off < 60) {
+    const v = N ? covNow() : null, m = info.route.m;   // turned round: the way home, not the rest of the loop
+    c.push(v && v.back ? `<span class="chip">🏠 Iki pradžios ${km(Math.abs(m - v.back[0]))}</span>` : `<span class="chip">🏁 Liko ${km(route.pts.at(-1)[3] - m)}</span>`);
+  }
   $("#chips").innerHTML = c.join("");
 }
 
@@ -361,18 +367,19 @@ function profileSheet(tab = profTab) {
   const ds = days(), d = chosenDay || (N ? day(Date.now()) : ds[0]);
   const walk = Geo.trackProfile(shownPoints(), eleAt), plan = tab === "plan";
   const c = Geo.covered(route.pts, shownPoints()), part = Math.round((c.done / (c.done + c.left)) * 100);
-  const s = plan && c.runs.length ? [["Nueita", km(c.done)], ["Liko", km(c.left)], ["Liko įkopti", "↑ " + c.up + " m"], ["Maršruto", part + " %"]]
+  const s = plan && c.runs.length ? [["Nueita", km(c.done)], [c.back ? "Iki pradžios" : "Liko", km(c.left)], ["Liko įkopti", "↑ " + c.up + " m"], [c.back ? "Žygio" : "Maršruto", part + " %"]]
     : plan ? [["Ilgis", String(route.km).replace(".", ",") + " km"], ["Įkalnė", "↑ " + route.up + " m"], ["Nuokalnė", "↓ " + route.down + " m"], ["Aukščiausiai", route.max + " m"]]
     : [["Nueita", km(walk.m)], ["Įkopta", "↑ " + walk.up + " m"], ["Laikas", hm(walk.ms)], ["Aukščiausiai", walk.max == null ? "–" : walk.max + " m"]];
   open("profile", `<h2>⛰️ Aukštis</h2><div class="seg"><button data-t="plan" class="${plan ? "on" : ""}">Maršrutas</button><button data-t="walk" class="${plan ? "" : "on"}">${N || viewer === "me" ? "Mano kelias" : "Nueitas kelias" + (viewer ? ": " + esc(viewer) : "")}</button></div>
   <div class="stats">${s.map(([a, b]) => `<div><b>${b}</b>${a}</div>`).join("")}</div>
-  ${plan || walk.pts.length > 1 ? '<canvas class="prof"></canvas><p class="mut">' + (plan ? "Spalvota – jau nueita, pilka – dar liko. " : "") + 'Braukyk pirštu per kalną – taškas judės žemėlapyje.</p>' : "<p>Dar nieko nenueita. Kai pradėsi eiti, čia augs tavo kalnas.</p>"}
+  ${plan || walk.pts.length > 1 ? '<canvas class="prof"></canvas><p class="mut">' + (!plan ? "" : c.back ? "🏠 Grįžtame! Ryšku – nueita ten ir atgal, blyškiau – dar liko grįžti. " : "Spalvota – jau nueita, pilka – dar liko. ") + 'Braukyk pirštu per kalną – taškas judės žemėlapyje.</p>' : "<p>Dar nieko nenueita. Kai pradėsi eiti, čia augs tavo kalnas.</p>"}
   ${!plan && ds.length > 1 ? `<div class="seg">${ds.slice(0, 6).map((x) => `<button data-d="${x}" class="${x === d ? "on" : ""}">${x.slice(5)}</button>`).join("")}<button data-d="all" class="${d === "all" ? "on" : ""}">Visi</button></div>` : ""}`);
   $("#body").querySelectorAll("[data-t]").forEach((b) => (b.onclick = () => { if (scrub) { scrub.remove(); scrub = null; } profileSheet(b.dataset.t); }));
   $("#body").querySelectorAll("[data-d]").forEach((b) => (b.onclick = () => { chosenDay = b.dataset.d; drawTracks(); profileSheet("walk"); }));
   const cv = $("canvas.prof"); if (!cv) return;
   const pts = plan ? route.pts.map((p) => [p[3], p[2], p[0], p[1]]) : walk.pts;
-  const near = c.m == null ? null : pts.reduce((a, b) => (Math.abs(b[0] - c.m) < Math.abs(a[0] - c.m) ? b : a), pts[0]), here = plan ? near : pts.at(-1), runs = plan ? c.runs : null;
+  const near = c.m == null ? null : pts.reduce((a, b) => (Math.abs(b[0] - c.m) < Math.abs(a[0] - c.m) ? b : a), pts[0]), here = plan ? near : pts.at(-1), runs = plan ? c.runs.map(([a, b]) => [a, b, 0]) : null;
+  if (runs && c.back && c.m != null) { const [p, q] = [c.m, c.back[1]].sort((a, b) => a - b); runs.forEach((x) => (x[2] = 1)); runs.push([p, q, 0]); }
   drawProfile(cv, pts, plan ? PLAN : WALK, here, null, runs);
   const move = (e) => {
     const r = cv.getBoundingClientRect(), x = e.clientX - r.left, m = ((x - 40) / (r.width - 52)) * pts.at(-1)[0];
@@ -404,7 +411,7 @@ function drawProfile(cv, pts, color, here, sel, runs) {
   if (!runs) hill(paint, 3, false);
   else {
     hill("#a3aba5", 2.5, false);
-    for (const [a, b] of runs) { g.save(); g.beginPath(); g.rect(X(a), 0, X(b) - X(a), H); g.clip(); hill(paint, 3.5, true); g.restore(); }
+    for (const [a, b, once] of runs) { g.save(); g.beginPath(); g.rect(X(a), 0, X(b) - X(a), H); g.clip(); hill(paint, once ? 2.5 : 3.5, !once); g.restore(); }
   }
   const dot = (p, c) => { g.beginPath(); g.arc(X(p[0]), Y(p[1]), 6, 0, 7); g.fillStyle = c; g.fill(); g.lineWidth = 2; g.strokeStyle = "#fff"; g.stroke(); };
   if (here) { dot(here, "#1a73e8"); if (!sel) { g.fillStyle = "#1d2420"; g.font = "600 12px system-ui,sans-serif"; g.textAlign = X(here[0]) > W - 70 ? "right" : X(here[0]) < 90 ? "left" : "center"; g.fillText(N || color === PLAN || viewer === me() ? "Tu čia" : viewer, X(here[0]), Math.max(8, Y(here[1]) - 15)); } }
