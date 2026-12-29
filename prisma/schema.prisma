@@ -1469,3 +1469,20 @@ model HikeLink {
 
   @@map("hike_link")
 }
+
+/// Remote control of the hike app on the Z1 (agent tool hike_remote); kept 7 days.
+model HikeCommand {
+  id        String    @id @default(cuid())
+  action    String
+  args      Json      @default("{}")
+  sentBy    String    @map("sent_by")
+  createdAt DateTime  @default(now()) @map("created_at")
+  takenAt   DateTime? @map("taken_at")
+  doneAt    DateTime? @map("done_at")
+  ok        Boolean?
+  text      String?
+  jpeg      Bytes?
+
+  @@index([takenAt, createdAt])
+  @@map("hike_command")
+}

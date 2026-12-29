@@ -2,6 +2,7 @@ import { cleanId, cleanWho, parsePoint, parseSince, parseSync } from "../domain/
 import { BadRequest } from "../infrastructure/http";
 import { createLink } from "../infrastructure/links";
 import * as repo from "../infrastructure/repo";
+import { waiting } from "./remote";
 
 const DAY = 86_400_000;
 const MAX_PHOTOS = 1500; // small copies (~150 KB) in the free database; the originals stay on the Z1
@@ -18,7 +19,9 @@ export async function sync(body: unknown) {
   const s = parseSync(body);
   if (!s) throw new BadRequest("who is missing");
   await repo.store(s);
-  return family({}, s.who, 2);
+  const out = await family({}, s.who, 2);
+  // only the Z1 app asks for them, so a phone that syncs never takes its commands away
+  return (body as { remote?: unknown }).remote === true ? { ...out, commands: await waiting() } : out;
 }
 export const state = (url: string) => family(parseSince(new URL(url).searchParams.get("since")));
 
