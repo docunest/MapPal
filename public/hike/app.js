@@ -24,7 +24,7 @@ const api = (p, o = {}) => fetch("/api/hike/" + p, { ...o, headers: { Authorizat
 const photoUrl = (p) => (N && p.local ? `${O}/photo/${p.id}` : N ? `${O}/remote-photo/${p.id}` : `/api/hike/photo/${p.id}?k=${encodeURIComponent(token)}`);
 
 // ---------- state
-let route, places, eleAt, map, info = { online: navigator.onLine, gps: null };
+let planned, routeState = null, route, places, eleAt, map, info = { online: navigator.onLine, gps: null };
 let myTrack = [], others = { people: [], points: {}, photos: [], finds: {} }, photos = [], myRows = [], finds = {}, nature = { groups: [], items: [] }, hint = null, follow = true, turn = false, three = false, wasOnRoute = false;
 let who = N ? "" : store.get("who", ""), sharing = !N && store.get("sharing", false), chosenDay = null, viewer = null, picked = false, scrub = null, sheetNow = null;
 const layers = Object.assign({ base: "map", paths: true, water: true, houses: true, contours: true, cliffs: true, power: false, places: true, names: true, seen: false, relief: true, photos: true, found: true }, store.get("layers", {}));
@@ -187,9 +187,9 @@ function raceTick() {
   $("#bRace").hidden = false; $("#bRace").textContent = racer().e; $("#bRace").classList.toggle("on", raceSet.on);
   if (!raceSet.on) { $("#race").hidden = true; if (rivalMark) { rivalMark.remove(); rivalMark = null; } if (raceDrawn) { raceDrawn = ""; map.getSource("race").setData(FC([])); } return; }
   const today = day(Date.now());
-  if (!racePlan || raceDay !== today) { racePlan = Race.plan(route.pts, places.pois, places.cats, Race.SPEEDS[raceSet.speed]); race = Race.start(); raceN = 0; raceDay = today; }
+  if (!racePlan || raceDay !== today) { racePlan = route.mine ? Race.plan(route.pts, places.pois.map((p) => ({ ...p, km: null })), places.cats, Race.SPEEDS[raceSet.speed], Race.zone(planned.pts, places.pois)) : Race.plan(route.pts, places.pois, places.cats, Race.SPEEDS[raceSet.speed]); race = Race.start(); if (routeState?.base?.day === today) race.coins = routeState.base.coins; raceN = 0; raceDay = today; }
   const before = race.coins, last = race.last, first = !raceN;
-  for (; raceN < myTrack.length; raceN++) if (day(myTrack[raceN][0]) === today) Race.step(racePlan, race, myTrack[raceN]);
+  for (; raceN < myTrack.length; raceN++) if (day(myTrack[raceN][0]) === today && myTrack[raceN][0] >= (routeState?.from || 0)) Race.step(racePlan, race, myTrack[raceN]);
   const me = racer(), c = Race.now(racePlan, race), won = race.coins - before;
   if (race.last !== last && !first) {
     const g = race.last.goal, big = g.worth > 1;
@@ -263,7 +263,7 @@ function drawMe() {
 }
 /** What is walked and left today, worked out again only when the track has grown. */
 let cov = null, covN = -1;
-const covNow = () => { if (covN !== myTrack.length) { covN = myTrack.length; const t = day(Date.now()); cov = Geo.covered(route.pts, myTrack.filter((p) => day(p[0]) === t)); } return cov; };
+const covNow = () => { if (covN !== myTrack.length) { covN = myTrack.length; const t = day(Date.now()); cov = Geo.covered(route.pts, myTrack.filter((p) => day(p[0]) === t && p[0] >= (route.mine ? route.from : 0))); } return cov; };
 function chips() {
   const c = [], g = info.gps, fresh = g && Date.now() - g.t < 60000;
   if (N) {
@@ -305,7 +305,7 @@ function placeCard(id) {
   open("place", `<h2>${c.e} ${esc(p.n || c.n)}</h2>${p.n && !p.x ? `<div class="mut">${c.n}</div>` : ""}
     ${p.s ? `<div class="chip" style="display:inline-block;margin:4px 0">${got ? "✅ Radinys surinktas" : "⭐ Prieik arčiau ir surink!"}</div>` : ""}
     ${p.im ? `<img class="hero" src="/hike/data/img/${p.im}.jpg">${credit(p.im)}` : ""}<p>${esc(p.x || c.x)}</p>${moreBtn(p)}
-    <p class="mut">${[p.e && `Aukštis ${esc(p.e)} m`, g && `${km(Geo.dist([g.lon, g.lat], p.p))} nuo tavęs`, p.km != null && p.r < 150 && `ties ${String(p.km.toFixed(1)).replace(".", ",")} km`, p.h && `Darbo laikas: ${esc(p.h)}`].filter(Boolean).join(" · ")}</p>
+    <p class="mut">${[p.e && `Aukštis ${esc(p.e)} m`, g && `${km(Geo.dist([g.lon, g.lat], p.p))} nuo tavęs`, !route.mine && p.km != null && p.r < 150 && `ties ${String(p.km.toFixed(1)).replace(".", ",")} km`, p.h && `Darbo laikas: ${esc(p.h)}`].filter(Boolean).join(" · ")}</p>
     ${googleBtn(p.p)}`);
   goto(p.p, 15.5);
 }
@@ -366,19 +366,19 @@ function profileSheet(tab = profTab) {
   profTab = tab;
   const ds = days(), d = chosenDay || (N ? day(Date.now()) : ds[0]);
   const walk = Geo.trackProfile(shownPoints(), eleAt), plan = tab === "plan";
-  const c = Geo.covered(route.pts, shownPoints()), part = Math.round((c.done / (c.done + c.left)) * 100);
+  const c = Geo.covered(route.pts, shownPoints().filter((p) => p[0] >= (route.mine ? route.from : 0))), part = Math.round((c.done / (c.done + c.left)) * 100);
   const s = plan && c.runs.length ? [["Nueita", km(c.done)], [c.back ? "Iki pradžios" : "Liko", km(c.left)], ["Liko įkopti", "↑ " + c.up + " m"], [c.back ? "Žygio" : "Maršruto", part + " %"]]
     : plan ? [["Ilgis", String(route.km).replace(".", ",") + " km"], ["Įkalnė", "↑ " + route.up + " m"], ["Nuokalnė", "↓ " + route.down + " m"], ["Aukščiausiai", route.max + " m"]]
     : [["Nueita", km(walk.m)], ["Įkopta", "↑ " + walk.up + " m"], ["Laikas", hm(walk.ms)], ["Aukščiausiai", walk.max == null ? "–" : walk.max + " m"]];
   open("profile", `<h2>⛰️ Aukštis</h2><div class="seg"><button data-t="plan" class="${plan ? "on" : ""}">Maršrutas</button><button data-t="walk" class="${plan ? "" : "on"}">${N || viewer === "me" ? "Mano kelias" : "Nueitas kelias" + (viewer ? ": " + esc(viewer) : "")}</button></div>
   <div class="stats">${s.map(([a, b]) => `<div><b>${b}</b>${a}</div>`).join("")}</div>
-  ${plan || walk.pts.length > 1 ? '<canvas class="prof"></canvas><p class="mut">' + (!plan ? "" : c.back ? "🏠 Grįžtame! Ryšku – nueita ten ir atgal, blyškiau – dar liko grįžti. " : "Spalvota – jau nueita, pilka – dar liko. ") + 'Braukyk pirštu per kalną – taškas judės žemėlapyje.</p>' : "<p>Dar nieko nenueita. Kai pradėsi eiti, čia augs tavo kalnas.</p>"}
+  ${plan || walk.pts.length > 1 ? '<canvas class="prof"></canvas><p class="mut">' + (!plan || !c.runs.length ? "" : c.back ? "🏠 Grįžtame! Ryšku – nueita ten ir atgal, blyškiau – dar liko grįžti. " : "Spalvota – jau nueita, pilka – dar liko. ") + 'Braukyk pirštu per kalną – taškas judės žemėlapyje.</p>' : "<p>Dar nieko nenueita. Kai pradėsi eiti, čia augs tavo kalnas.</p>"}
   ${!plan && ds.length > 1 ? `<div class="seg">${ds.slice(0, 6).map((x) => `<button data-d="${x}" class="${x === d ? "on" : ""}">${x.slice(5)}</button>`).join("")}<button data-d="all" class="${d === "all" ? "on" : ""}">Visi</button></div>` : ""}`);
   $("#body").querySelectorAll("[data-t]").forEach((b) => (b.onclick = () => { if (scrub) { scrub.remove(); scrub = null; } profileSheet(b.dataset.t); }));
   $("#body").querySelectorAll("[data-d]").forEach((b) => (b.onclick = () => { chosenDay = b.dataset.d; drawTracks(); profileSheet("walk"); }));
   const cv = $("canvas.prof"); if (!cv) return;
   const pts = plan ? route.pts.map((p) => [p[3], p[2], p[0], p[1]]) : walk.pts;
-  const near = c.m == null ? null : pts.reduce((a, b) => (Math.abs(b[0] - c.m) < Math.abs(a[0] - c.m) ? b : a), pts[0]), here = plan ? near : pts.at(-1), runs = plan ? c.runs.map(([a, b]) => [a, b, 0]) : null;
+  const near = c.m == null ? null : pts.reduce((a, b) => (Math.abs(b[0] - c.m) < Math.abs(a[0] - c.m) ? b : a), pts[0]), here = plan ? near : pts.at(-1), runs = plan && c.runs.length ? c.runs.map(([a, b]) => [a, b, 0]) : null;
   if (runs && c.back && c.m != null) { const [p, q] = [c.m, c.back[1]].sort((a, b) => a - b); runs.forEach((x) => (x[2] = 1)); runs.push([p, q, 0]); }
   drawProfile(cv, pts, plan ? PLAN : WALK, here, null, runs);
   const move = (e) => {
@@ -486,6 +486,70 @@ function nextFind() {
   popup(`<div class="star">🌟</div><h2 style="margin:6px 0">Radinys!<br>${places.cats[p.c].e} ${esc(p.n)}</h2>${p.im ? `<img class="hero" src="/hike/data/img/${p.im}.jpg">` : ""}<p>${esc(p.x)}</p>${moreBtn(p)}<button class="big" onclick="unpop()">Valio!</button>`);
 }
 
+// ---------- drawing a route: one finger draws, two move the map; each stroke is laid on the paths of the map (paths.js)
+let pathNet = null, draw = null;
+const ROUTE = "myRoute";   // kept on this phone: { pts: [[lon, lat, height, metres]…], km, up, down, min, max, from, base: { day, coins } }
+/** Points along paths → a route with heights and metres, like route.json. */
+function makeRoute(ll) {
+  const p = []; let z0 = route.min, prev = null;
+  for (const q of ll) {
+    const n = prev ? Math.max(1, Math.round(Geo.dist(prev, q) / 12)) : 1;
+    for (let i = 1; i <= n; i++) { const a = prev ? [prev[0] + ((q[0] - prev[0]) * i) / n, prev[1] + ((q[1] - prev[1]) * i) / n] : q; z0 = eleAt(a[0], a[1]) ?? z0; p.push([0, a[0], a[1], z0]); }
+    prev = q;
+  }
+  const t = Geo.trackProfile(p, eleAt), pts = t.pts.map((x) => [+x[2].toFixed(6), +x[3].toFixed(6), +x[1].toFixed(1), Math.round(x[0])]), zs = pts.map((x) => x[2]);
+  return { pts, km: +(t.m / 1000).toFixed(2), up: t.up, down: t.down, min: Math.round(Math.min(...zs)), max: Math.round(Math.max(...zs)) };
+}
+async function drawStart() {
+  close(); follow = false; turn = false; sideState(); if (three) $("#b3d").onclick();
+  draw = { parts: [], stroke: null, say: "Pirštu nupiešk, kur nori eiti." };
+  document.body.classList.add("draw"); $("#draw").hidden = false;
+  map.dragPan.disable(); map.doubleClickZoom.disable(); map.touchZoomRotate.disableRotation(); map.touchPitch.disable(); drawShow();
+  if (!pathNet) { const m = await (await fetch(O + "/hike/data/map.json")).json(); pathNet = Paths.net(m.features, [planned.pts]); if (draw) drawShow(); }
+}
+function drawEnd() {
+  draw = null; document.body.classList.remove("draw"); $("#draw").hidden = true;
+  map.dragPan.enable(); map.doubleClickZoom.enable(); map.touchZoomRotate.enableRotation(); map.touchPitch.enable();
+  for (const s of ["stroke", "drawn"]) map.getSource(s).setData(FC([]));
+}
+const drawnLine = () => draw.parts.flatMap((p, i) => (i ? p.pts.slice(1) : p.pts));
+function drawShow() {
+  const l = drawnLine(), r = l.length > 1 ? makeRoute(l) : null, hard = draw.parts.reduce((a, p) => a + p.hard, 0); draw.route = r;
+  map.getSource("drawn").setData(FC(r ? Geo.heightLines(r.pts, r.min, Math.max(r.max, r.min + 60)).map((x) => line(x.pts, { c: x.c })) : []));
+  $("#draw").innerHTML = `<div class="say">${!pathNet ? "Ruošiu takus…" : r ? `✏️ ${km(r.km * 1000)} · ↑ ${r.up} m · ↓ ${r.down} m · apie ${hm(((r.km * 1000) / 2000 + r.up / 400) * 3600e3)}` : esc(draw.say)}</div>
+    ${r && draw.say ? `<div class="mut" style="margin:0 2px 8px">${esc(draw.say)}</div>` : ""}${hard > 20 ? `<div class="warn">⚠️ ${km(hard)} sunkaus tako (raudonas žemėlapyje). Su vaiku geriau rinkis kitą.</div>` : ""}
+    <div class="row2"><button class="big alt" onclick="drawBack()">✕</button><button class="big alt" onclick="drawUndo()" ${draw.parts.length ? "" : "disabled"}>↩️ Atgal</button><button class="big" style="flex:2" onclick="drawGo()" ${r ? "" : "disabled"}>🥾 Eisim čia!</button></div>
+    ${route.mine && !r ? `<button class="big alt" onclick="drawOld()">🏁 Grąžinti pradinį maršrutą</button>` : ""}`;
+}
+window.drawBack = () => drawEnd();
+window.drawUndo = () => { draw.parts.pop(); draw.say = draw.parts.length ? "" : "Pirštu nupiešk, kur nori eiti."; drawShow(); };
+/** A finger is about 25 px wide of the truth, whatever the zoom. */
+const slack = () => { const c = map.getCenter(), a = map.project(c), b = map.unproject([a.x + 25, a.y]); return Math.max(20, Math.min(150, Geo.dist([c.lng, c.lat], [b.lng, b.lat]))); };
+function drawStroke(s) {
+  if (!pathNet || s.length < 2) return;
+  const end = drawnLine().at(-1), sl = slack(), more = end ? [end, ...s] : s;   // the next stroke goes on from where the last one ended
+  const f = Paths.follow(pathNet, more, sl);
+  if (!f || f.metres < 30) { draw.say = "Čia tako nėra. Pieškite palei taką ar kelią."; return drawShow(); }
+  draw.parts.push(f); draw.say = f.cut ? "Toliau tako nėra, todėl kelias baigiasi čia. Galite piešti toliau." : "Galite piešti toliau arba spausti „Eisim čia!“."; drawShow();
+}
+function drawInput() {
+  map.addSource("drawn", { type: "geojson", data: FC([]) }); map.addSource("stroke", { type: "geojson", data: FC([]) });
+  const round = { "line-join": "round", "line-cap": "round" };
+  map.addLayer({ id: "drawn-c", type: "line", source: "drawn", layout: round, paint: { "line-color": "#fff", "line-width": 11 } });
+  map.addLayer({ id: "drawn", type: "line", source: "drawn", layout: round, paint: { "line-color": ["get", "c"], "line-width": 7 } });
+  map.addLayer({ id: "stroke", type: "line", source: "stroke", layout: round, paint: { "line-color": "#1a73e8", "line-width": 6, "line-opacity": 0.6 } });
+  const show = () => map.getSource("stroke").setData(FC(draw?.stroke?.length > 1 ? [line(draw.stroke)] : []));
+  const down = (e) => { if (!draw) return; draw.stroke = !e.points || e.points.length === 1 ? [[e.lngLat.lng, e.lngLat.lat]] : null; show(); };   // a second finger: he moves the map
+  const move = (e) => { if (!draw || !draw.stroke) return; if (e.points && e.points.length > 1) draw.stroke = null; else draw.stroke.push([e.lngLat.lng, e.lngLat.lat]); show(); };
+  const up = () => { if (!draw || !draw.stroke) return; const s = draw.stroke; draw.stroke = null; show(); drawStroke(s); };
+  map.on("touchstart", down); map.on("touchmove", move); map.on("touchend", up); map.on("touchcancel", () => { if (draw) { draw.stroke = null; show(); } });
+  map.on("mousedown", down); map.on("mousemove", move); map.on("mouseup", up);
+}
+/** The coins of today stay: the race on the new route starts with them, and counts only from now on. */
+function drawSave(r) { store.set(ROUTE, { ...(r || {}), from: Date.now(), base: { day: day(Date.now()), coins: race ? race.coins : routeState?.base?.day === day(Date.now()) ? routeState.base.coins : 0 } }); location.reload(); }
+window.drawGo = () => { if (draw.route) drawSave(draw.route); };
+window.drawOld = () => drawSave(null);
+
 // ---------- updates
 function sideState() { $("#bMe").classList.toggle("on", follow); $("#bMe").textContent = follow && turn ? "🧭" : "🎯"; $("#b3d").classList.toggle("on", three); }
 let findsAt = "", nPhotos = -1, othersAt = "", othersWas = "";
@@ -499,7 +563,7 @@ function tickNative() {
     const now = JSON.stringify([others.points, others.finds, others.photos]); if (now !== othersWas) { othersWas = now; drawFound(); drawTracks(); drawPhotos(); }   // a sync with nothing new redraws nothing
   }
   drawMe(); chips(); raceTick();
-  if (info.newPage && !sheetNow && $("#pop").hidden) N.reload();   // a newer page has arrived over Wi-Fi
+  if (info.newPage && !draw && !sheetNow && $("#pop").hidden) N.reload();   // a newer page has arrived over Wi-Fi
 }
 let pulling = false;
 async function pull() {
@@ -549,6 +613,7 @@ function ground() {
 
 // ---------- tap anything
 function tapped(e) {
+  if (draw) return;
   const box = [[e.point.x - 14, e.point.y - 14], [e.point.x + 14, e.point.y + 14]], q = (ids) => map.queryRenderedFeatures(box, { layers: ids.filter((i) => map.getLayer(i)) });
   const p = q(["star", "poi", "poi2", "t-place"])[0]; if (p) return placeCard(p.properties.id);
   const m = q(["found"])[0]; if (m) return foundCard(m.properties.id);
@@ -564,7 +629,7 @@ fetch("/hike/files.json").then((r) => r.json()).then((f) => { const d = new Date
 async function start() {
   const get = (f) => fetch("/hike/data/" + f).then((r) => (f.endsWith(".bin") ? r.arrayBuffer() : r.json()));
   const [r, p, dm, db, nat, mr] = await Promise.all([get("route.json"), get("places.json"), get("dem.json"), get("dem.bin"), get("nature.json").catch(() => nature), get("more.json").catch(() => more)]); more = mr;
-  route = r; places = p; nature = nat; eleAt = Geo.heights(dm, new Int16Array(db));
+  planned = r; routeState = store.get("myRoute", null); route = routeState && routeState.pts && routeState.pts.length > 1 ? { ...routeState, mine: true } : r; places = p; nature = nat; eleAt = Geo.heights(dm, new Int16Array(db));
   if (N) { info = J(N.info(), info); photos = J(N.photos(), []); nPhotos = info.photos; }
   else { others = Object.assign(others, store.get("others", {})); viewer = others.points.Z1 ? "Z1" : Object.keys(others.points)[0] || null; myRows = store.get("rows", []); }
   const ls = route.pts, bb = ls.reduce((b, q) => [Math.min(b[0], q[0]), Math.min(b[1], q[1]), Math.max(b[2], q[0]), Math.max(b[3], q[1])], [9e9, 9e9, -9e9, -9e9]);
@@ -599,6 +664,7 @@ async function start() {
   if (N) $("#bCam").onclick = () => N.camera(); else $("#bCam").onclick = window.photosSheet, $("#bCam").textContent = "🖼️";
   window.hikeBack = () => { if (!$("#pop").hidden) window.unpop(); else if (sheetNow) close(); };
   sideState();
+  drawInput(); $("#bDraw").onclick = drawStart;
   $("#race").onclick = $("#bRace").onclick = () => raceSheet();
   if (N) { tickNative(); N.ready(); raceAsk(); setInterval(() => { if (!document.hidden) tickNative(); }, 1000); }
   else {

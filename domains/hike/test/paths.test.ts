@@ -1,0 +1,37 @@
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
+import { createRequire } from "node:module";
+import path from "node:path";
+
+const dir = path.join(process.cwd(), "public/hike"), req = createRequire(path.join(dir, "x.js"));
+const Paths = req("./paths.js"), Race = req("./race.js");
+const read = (f: string) => JSON.parse(readFileSync(path.join(dir, "data", f), "utf8"));
+type P = number[];
+const trail: P[] = read("route.json").pts, places = read("places.json"), net = Paths.net(read("map.json").features, [trail]);
+const KX = Math.cos((37.127 * Math.PI) / 180) * 111320, KY = 110950, dist = (a: P, b: P) => Math.hypot((a[0] - b[0]) * KX, (a[1] - b[1]) * KY);
+/** A finger: a point every 90 m, each `off` metres beside the trail. */
+const finger = (pts: P[], off: number) => { const o: P[] = []; let last: P | null = null, s = 1; for (const p of pts) if (!last || dist(last, p) > 90) { s = (s * 16807) % 2147483647; const u = (s / 2147483647) * 6.28; o.push([p[0] + (Math.cos(u) * off) / KX, p[1] + (Math.sin(u) * off) / KY]); last = p; } return o; };
+const far = (a: P[], b: P[]) => { const x = a.map((p) => Math.min(...b.map((q) => dist(p, q)))).sort((m, n) => m - n); return x[Math.floor(x.length * 0.95)]; };
+
+test("a shaky finger along the trail gives the trail, loop and there-and-back", () => {
+  const half = trail.slice(0, 200);
+  for (const [pts, m] of [[trail, 8185], [half, 0], [[...half, ...[...half].reverse()], 0]] as [P[], number][]) {
+    const L = m || pts.slice(1).reduce((s, p, i) => s + dist(p, pts[i]), 0), r = Paths.follow(net, finger(pts, 35), 60);
+    assert.ok(far(r.pts, pts) < 30, "strays " + far(r.pts, pts)); assert.ok(far(pts, r.pts) < 45); assert.ok(Math.abs(r.metres / L - 1) < 0.08, r.metres + " of " + L); assert.equal(r.cut, false);
+  }
+});
+test("only along paths: every step is a piece of the net, and nothing where there is none", () => {
+  const r = Paths.follow(net, finger(trail.slice(100, 400), 30), 60);
+  r.pts.slice(1).forEach((p: P, i: number) => assert.ok(dist(p, r.pts[i]) < 32));
+  assert.equal(Paths.follow(net, [[-3.9, 37.3], [-3.89, 37.3], [-3.88, 37.3]], 60), null);
+  assert.equal(Paths.follow(net, [[-3.52, 37.127]], 60), null);
+});
+test("a drawn route never races at the bridges, whichever way and however often it passes", () => {
+  const go = trail.slice(100, 300), both = [...go, ...[...go].reverse().slice(1)]; let m = 0;
+  const pts = both.map((p, i) => { if (i) m += dist(p, both[i - 1]); return [p[0], p[1], p[2], m]; });
+  const zone = Race.zone(trail, places.pois), pl = Race.plan(pts, places.pois.map((p: object) => ({ ...p, km: null })), places.cats, 2, zone);
+  const bridge = places.pois.find((p: { id: string }) => p.id === "tiltas3").p; let passed = 0;
+  for (const s of pl.secs) if (pts.some((q) => q[3] >= s.m0 && q[3] <= s.m1 && dist(q, bridge) < 40)) { passed++; assert.ok(s.there.care && s.back.care); }
+  assert.ok(passed >= 2); assert.ok(pl.secs.some((s: { there: { care: boolean } }) => !s.there.care));
+});

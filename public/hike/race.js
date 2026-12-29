@@ -23,14 +23,20 @@
     return full;
   }
 
-  function plan(pts, pois, cats, kmh) {
+  /** The bridges and the gorge as a place: the stretch of the marked trail where nobody races. For a drawn route, however it passes there. */
+  function zone(pts, pois) {
+    const m = CARE.map((id) => pois.find((x) => x.id === id)).filter(Boolean).map((p) => Geo.onRoute(pts, p.p, p.km != null ? p.km * 1000 : null)).filter((r) => r.off < 60).map((r) => r.m);
+    return pts.filter((q) => q[3] > Math.min(...m) - 60 && q[3] < Math.max(...m) + 60);
+  }
+  function plan(pts, pois, cats, kmh, danger = null) {
     const len = pts[pts.length - 1][3], v = kmh / 3.6, cps = stops(pts, pois, cats);
     const ele = (m) => { m = Math.max(0, Math.min(len, m)); let i = 1; while (i < pts.length - 1 && pts[i][3] < m) i++; const a = pts[i - 1], b = pts[i], d = b[3] - a[3]; return a[2] + (b[2] - a[2]) * (d ? Math.max(0, Math.min(1, (m - a[3]) / d)) : 0); };
     const care = CARE.map((id) => pois.find((x) => x.id === id)).filter(Boolean).map((p) => Geo.onRoute(pts, p.p, p.km != null ? p.km * 1000 : null)).filter((r) => r.off < 60).map((r) => r.m), c0 = Math.min(...care) - 60, c1 = Math.max(...care) + 60;
+    const inside = (a, b) => pts.some((q) => q[3] >= a - 15 && q[3] <= b + 15 && danger.some((z) => Geo.dist(z, q) < 50));
     const secs = cps.slice(1).map((b, i) => {
       const a = cps[i], L = b.m - a.m, mid = (a.m + b.m) / 2, h = Math.max(50, L / 2), slope = (ele(mid + h) - ele(mid - h)) / (Math.min(len, mid + h) - Math.max(0, mid - h));
       // he looks at the place he has just reached: that time is his
-      const one = (s, left) => ({ par: L / (v * effort(s)) + GRACE + (left.worth === 3 ? LOOK : left.worth === 2 ? LOOK / 3 : 0), care: (care.length > 0 && b.m > c0 && a.m < c1) || s < -0.15 });
+      const one = (s, left) => ({ par: L / (v * effort(s)) + GRACE + (left.worth === 3 ? LOOK : left.worth === 2 ? LOOK / 3 : 0), care: (danger ? inside(a.m, b.m) : care.length > 0 && b.m > c0 && a.m < c1) || s < -0.15 });
       return { m0: a.m, m1: b.m, L, slope, there: one(slope, a), back: one(-slope, b) };
     });
     return { pts, len, cps, secs };
@@ -84,6 +90,6 @@
     { id: "dragon", e: "🐉", n: "Drakonas", need: 115, go: "Sparnai pavargo, einu pėsčias!", win: "Ugninis žingsnis!", lose: "Šildausi prie vėliavos!" },
     { id: "king", e: "👑", n: "Žygio karalius", need: 170, go: "Karaliai niekada neskuba!", win: "Lenkiu galvą!", lose: "Karalius laukia!" },
   ];
-  const api = { SPEEDS, RACERS, effort, plan, start, step, now, rival, kid, place, piece };
+  const api = { zone, SPEEDS, RACERS, effort, plan, start, step, now, rival, kid, place, piece };
   if (typeof module !== "undefined" && module.exports) module.exports = api; else root.Race = api;
 })(typeof self !== "undefined" ? self : this);

@@ -23,3 +23,6 @@ them with its normal sync (`remote: true`), then asks every 2 s until 2 min afte
 Only the agent tool can send commands, a family link cannot. No camera, no microphone.
 
 Access: a link per device, `/hike#t=<token>` (agent tool `issue_hike_link`). Alive: `/api/hike/health` (public, no data).
+
+- **Drawn routes** (`public/hike/paths.js`, "✏️" on the map): one finger draws, each stroke is laid on the paths of `map.json`, offline.
+  The route is kept on that phone only (`localStorage hike.myRoute`); "Grąžinti pradinį maršrutą" goes back to the marked trail.
