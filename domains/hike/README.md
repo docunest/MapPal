@@ -5,6 +5,8 @@ One page, two homes: `public/hike/` (plain JS, MapLibre) is served at `/hike` an
 
 - **Change the page** here, run `npm run hike:files`, push. Phones get it at once; the Z1 fetches the changed files the next
   time it has internet (`files.json`, SHA-1 per file) and falls back to its built-in copy if a page doesn't start.
+- **The race** (`race.js`): from place to place along the trail against a slow walker; slower uphill, coins, no racing at bridges and cliffs. All worked
+  out from the recorded track, so it counts with the screen off.
 - **Data** (`public/hike/data`) is built by `hike/tools/build_nature.py` and `build_data.py` in ANDROID-APPS.
 - Tables `hike_person`, `hike_point`, `hike_find`, `hike_photo` (small copies, at most 1500), `hike_link`, `hike_command`; RLS on.
 
