@@ -126,3 +126,22 @@ test("a direction with no road in it: asks again without", async () => {
   assert.doesNotMatch(urls[1], /bearings/);
   assert.equal(r.distanceM, 10);
 });
+
+test("speeds of the stretches: same speeds joined, short bits don't count alone", async () => {
+  const { roadSpeeds } = await import("../lib/dock/road");
+  const r = roadSpeeds({ legs: [{ annotation: { distance: [200, 200, 1000, 1000, 50, 2000], speed: [10, 10, 25, 25, 5, 25] } }] });
+  assert.deepEqual(r.map((x) => x[0]), [0.4, 2, 2.05]);
+  assert.equal(r[0][1], 36);
+  assert.equal(r[1][1], 90);
+  assert.equal(roadSpeeds({}).length, 0);
+});
+
+test("heights: evenly spaced, null when the service fails", async () => {
+  const { heights } = await import("../lib/dock/road");
+  const line = [{ lat: 40, lng: -3 }, { lat: 40.09, lng: -3 }];
+  const ok = (async (u: string) => (u.includes("opentopodata") ? new Response("busy", { status: 429 }) : new Response(JSON.stringify({ elevation: new URL(u).searchParams.get("latitude")!.split(",").map((_, i) => 600 + i) })))) as unknown as typeof fetch;
+  const h = (await heights(line, ok))!;
+  assert.equal(h[0][0], 0);
+  assert.ok(Math.abs(h[h.length - 1][0] - 10) < 0.1);
+  assert.equal(await heights(line, (async () => new Response("no", { status: 500 })) as unknown as typeof fetch), null);
+});

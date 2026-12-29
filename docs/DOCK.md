@@ -41,6 +41,10 @@ and resolves the places.
   (`lib/dock/near.ts`, mirrors the head unit's `Near.kt`; `All` shows
   everything), Waze / Google Maps buttons per place. `/dock` keeps sending a
   link by hand and the share-shortcut debug log.
+- **Remote commands, addressed to one device** (owner, 2026-12-29) — `POST /api/dock/debug {cmd, to?, wait?}` (agent token): `to` is a device's
+  name, `car` (the BMW's head unit) when left out; only that device is given the command. The answer says whether it is `online` now.
+  `GET /api/dock/debug/devices` lists name, model, build and last seen; `PATCH {id, name}` renames, `DELETE {id}` forgets. New devices name
+  themselves (`car`, `emulator`, else the model). An address, not a login: the dock token is public, so no secrets in commands. `lib/dock/devices.ts`.
 - **Debug log from the head unit** — `POST /api/dock/logs` (dock token):
   the GPS / Wi-Fi doctors' measurements and state changes, every 2 min
   (`dock/…/DebugLog.kt`). Stored in `mappal_dock_log`, idempotent per

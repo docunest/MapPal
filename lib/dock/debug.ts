@@ -6,6 +6,7 @@
 import { z } from "zod";
 import { auth } from "@/auth";
 import { agentFromToken } from "@/lib/agent/infrastructure/auth";
+import { CAR, NAME } from "@/lib/dock/devices";
 
 export const MAX_OUTPUT = 200_000;
 export const MAX_IMAGE = 3_000_000; // base64 chars
@@ -14,6 +15,8 @@ export const PENDING_TTL_MS = 10 * 60_000;
 
 export const enqueueSchema = z.object({
   cmd: z.string().trim().min(1).max(4000),
+  /** The device it is for, by name (GET /api/dock/debug/devices). */
+  to: z.string().regex(NAME).default(CAR),
   /** Wait up to this many seconds for the result before answering (long-poll). */
   wait: z.number().int().min(0).max(55).optional(),
 });

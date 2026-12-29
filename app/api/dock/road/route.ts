@@ -3,7 +3,7 @@ import { z } from "zod";
 import { recordFix } from "@/lib/agent";
 import { dockCaller } from "@/lib/dock/auth";
 import { packCorridorPois } from "@/lib/dock/packPois";
-import { ROAD_LAYERS, corridorPois, osrmRoute, type RoadLayer, type RoadPoi } from "@/lib/dock/road";
+import { ROAD_LAYERS, corridorPois, heights, osrmRoute, type RoadLayer, type RoadPoi } from "@/lib/dock/road";
 
 // POST /api/dock/road {from, to, layers?} — Road ahead (docs/DOCK.md): the driving route
 // (OSRM public server) and the POIs along it — from the monthly OSM packs (lib/dock/packPois.ts;
@@ -28,6 +28,7 @@ async function build(from: { lat: number; lng: number }, to: { lat: number; lng:
   const t0 = Date.now();
   const route = await osrmRoute(from, to, fetch, opts);
   const tRoute = Date.now() - t0;
+  const climb = await heights(route.line);
   let pois: RoadPoi[], pieces = 0, failedPieces: number[] = [], poiSource: string;
   if (!layers.length) {
     pois = [];
@@ -42,7 +43,7 @@ async function build(from: { lat: number; lng: number }, to: { lat: number; lng:
     poiSource = `OpenStreetMap (Overpass) — packs unavailable: ${err instanceof Error ? err.message : err}`;
   }
   return {
-    route: { distanceM: route.distanceM, durationS: route.durationS, line: route.line.map((p) => [Number(p.lat.toFixed(5)), Number(p.lng.toFixed(5))]) },
+    route: { distanceM: route.distanceM, durationS: route.durationS, speeds: route.speeds, heights: climb, line: route.line.map((p) => [Number(p.lat.toFixed(5)), Number(p.lng.toFixed(5))]) },
     pois,
     layers: Object.fromEntries(layers.map((l) => [l, { icon: ROAD_LAYERS[l].icon, label: ROAD_LAYERS[l].label, group: ROAD_LAYERS[l].group }])),
     source: { route: "OSRM (router.project-osrm.org)", pois: poiSource, pieces, failedPieces, routeMs: tRoute, totalMs: Date.now() - t0 },
