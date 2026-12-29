@@ -73,8 +73,10 @@ function style() {
   add("plan-c", "always", "line", "route", null, { "line-color": "#fff", "line-width": w(11, 4, 18, 13), "line-opacity": 0.9 }, { "line-join": "round", "line-cap": "round" });
   add("plan", "always", "line", "route", null, { "line-color": ["get", "c"], "line-width": w(11, 2.4, 18, 8) }, { "line-join": "round", "line-cap": "round" });
   add("other-l", "always", "line", "others", null, { "line-color": "#0f7a8a", "line-width": w(11, 2, 18, 6) }, { "line-join": "round" });
-  add("walk-c", "always", "line", "walk", null, { "line-color": "#1d2420", "line-width": w(11, 5, 18, 14) }, { "line-join": "round", "line-cap": "round" });
-  add("walk", "always", "line", "walk", null, { "line-color": ["get", "c"], "line-width": w(11, 3.2, 18, 9) }, { "line-join": "round", "line-cap": "round" });
+  for (const x of ["tail", "walk"]) {
+  add(x + "-c", "always", "line", x, null, { "line-color": "#1d2420", "line-width": w(11, 5, 18, 14) }, { "line-join": "round", "line-cap": "round" });
+  add(x, "always", "line", x, null, { "line-color": ["get", "c"], "line-width": w(11, 3.2, 18, 9) }, { "line-join": "round", "line-cap": "round" });
+  }
   add("back", "always", "line", "back", null, { "line-color": "#b3261e", "line-width": 3, "line-dasharray": [1, 1.5] });
   add("arrow", "always", "symbol", "way", null, {}, { "symbol-placement": "line", "symbol-spacing": 130, "icon-image": "arrow", "icon-size": w(12, 0.16, 17, 0.42), "icon-allow-overlap": true, "icon-rotation-alignment": "map" });
   const halo = { "text-color": "#2b332d", "text-halo-color": "#fffffff0", "text-halo-width": 1.6 }, font = { "text-font": ["Noto Sans Medium"] };
@@ -95,7 +97,7 @@ function style() {
   return {
     version: 8, glyphs: O + "/hike/fonts/{fontstack}/{range}.pbf",
     sources: { topo: src(tiles.topo, 17, ign), sat: src(tiles.sat, 18, ign), osm: src(tiles.osm, 18, osm), dem, dem3: { ...dem },
-      map: { ...gj(osm), tolerance: 0.3 }, contours: gj(ign), route: gj(), way: gj(), walk: gj(), others: gj(), back: gj(), found: gj(), places: gj(), seen: gj("iNaturalist") },
+      map: { ...gj(osm), tolerance: 0.3 }, contours: gj(ign), route: gj(), way: gj(), walk: gj(), tail: gj(), others: gj(), back: gj(), found: gj(), places: gj(), seen: gj("iNaturalist") },
     layers: L,
   };
 }
@@ -234,7 +236,7 @@ function raceAsk() {
 
 // ---------- me
 let meMark, located = false;
-let backAt = "";
+let backAt = "", tailTo = "";
 function drawMe() {
   const g = info.gps; if (!g || !map) return;
   if (N && !located) { located = true; if (Geo.onRoute(route.pts, [g.lon, g.lat]).off < 3000) { follow = true; map.jumpTo({ zoom: Math.max(map.getZoom(), 15.5) }); sideState(); } }
@@ -255,6 +257,9 @@ function drawMe() {
   const way = lost ? g.lon + "," + g.lat : "";
   if (way !== backAt) { backAt = way; map.getSource("back").setData(FC(lost ? [line([[g.lon, g.lat], r.p])] : [])); }
   info.route = r;
+  // the line always reaches the dot, also while the fixes are too rough to be saved
+  const l = N && info.recording && !info.rest && myTrack.at(-1), d = l ? Geo.dist([l[1], l[2]], [g.lon, g.lat]) : 0, on = d > 3 && d < 300 && g.acc < 100 && Date.now() - l[0] < 6e5, to = on ? [l[0], g.lon, g.lat].join() : "";
+  if (to !== tailTo) { tailTo = to; const z = eleAt(g.lon, g.lat) ?? route.min; map.getSource("tail").setData(FC(on ? heightLine([[l[1], l[2], z], [g.lon, g.lat, z]]) : [])); }
 }
 function chips() {
   const c = [], g = info.gps, fresh = g && Date.now() - g.t < 60000;
