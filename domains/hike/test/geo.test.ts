@@ -37,3 +37,10 @@ test("height colours: purple at the bottom, red at the top, one unbroken line", 
   assert.ok(new Set(l.map((x: { c: string }) => x.c)).size > 20);
   l.slice(1).forEach((x: { pts: number[][] }, i: number) => assert.deepEqual(x.pts[0], l[i].pts.at(-1)));
 });
+test("every special place has a long text, and only known places and kinds do", () => {
+  const read = (f: string) => JSON.parse(readFileSync("public/hike/data/" + f, "utf8")), more = read("more.json"), pl = read("places.json");
+  const star = pl.pois.filter((p: { s: number }) => p.s).map((p: { id: string }) => p.id);
+  assert.deepEqual(star.filter((id: string) => !more.poi[id]), []);
+  assert.deepEqual(Object.keys(more.poi).filter((id) => !pl.pois.some((p: { id: string }) => p.id === id)), []);
+  assert.deepEqual(Object.keys(more.cat).filter((c) => !pl.cats[c]), []);
+});

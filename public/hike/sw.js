@@ -1,7 +1,7 @@
 // Žygis on the parents' phones: opens and shows the trail with no signal. Page and data: network first, else the last copy.
 // Map tiles already seen are kept (newest ~1500). The family API is never cached here (app.js keeps the last state).
 const SHELL = "hike-shell-v1", TILES = "hike-tiles-v1";
-const FILES = ["/hike", "/hike/style.css", "/hike/app.js", "/hike/geo.js", "/hike/race.js", "/hike/lib/maplibre-gl.js", "/hike/lib/maplibre-gl.css", "/hike/data/route.json", "/hike/data/places.json", "/hike/data/map.json", "/hike/data/contours.json", "/hike/data/nature.json", "/hike/data/dem.json", "/hike/data/dem.bin", "/hike/fonts/Noto%20Sans%20Medium/0-255.pbf", "/hike/fonts/Noto%20Sans%20Medium/256-511.pbf"];
+const FILES = ["/hike", "/hike/style.css", "/hike/app.js", "/hike/geo.js", "/hike/race.js", "/hike/lib/maplibre-gl.js", "/hike/lib/maplibre-gl.css", "/hike/data/route.json", "/hike/data/places.json", "/hike/data/more.json", "/hike/data/map.json", "/hike/data/contours.json", "/hike/data/nature.json", "/hike/data/dem.json", "/hike/data/dem.bin", "/hike/fonts/Noto%20Sans%20Medium/0-255.pbf", "/hike/fonts/Noto%20Sans%20Medium/256-511.pbf"];
 self.addEventListener("install", (e) => { e.waitUntil(caches.open(SHELL).then((c) => c.addAll(FILES))); self.skipWaiting(); });
 self.addEventListener("activate", (e) => e.waitUntil(caches.keys().then((ks) => Promise.all(ks.filter((k) => k.startsWith("hike-") && k !== SHELL && k !== TILES).map((k) => caches.delete(k)))).then(() => self.clients.claim())));
 const TILE = /^(www\.ign\.es|s3\.amazonaws\.com)$/;

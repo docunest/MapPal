@@ -281,12 +281,19 @@ function close() { sheetNow = null; $("#sheet").hidden = true; if (scrub) { scru
 const credit = (k) => (places.credits[k] ? `<div class="mut">Nuotrauka: ${esc(places.credits[k])}</div>` : "");
 const goto = (p, z = 16.5) => { follow = false; sideState(); map.flyTo({ center: p, zoom: Math.max(map.getZoom(), z), duration: 900, padding: { bottom: sheetNow ? innerHeight * 0.45 : 0 } }); };
 
+/** "Skaityti daugiau": the long text of this very place, else of its kind. */
+let more = { poi: {}, cat: {} };
+const moreBtn = (p) => (more.poi[p.id] || more.cat[p.c] ? `<div><button class="big alt" onclick="readMore(this,'${p.id}')">📖 Skaityti daugiau</button></div>` : "");
+window.readMore = (b, id) => {
+  const p = places.pois.find((x) => x.id === id), t = more.poi[id] || more.cat[p.c];
+  b.parentNode.innerHTML = `<div class="more">${t.split(/\n+/).map((x) => `<p>${esc(x)}</p>`).join("")}</div>`;
+};
 function placeCard(id) {
   const p = places.pois.find((x) => x.id === id); if (!p) return;
   const c = places.cats[p.c], g = info.gps, got = finds[p.id];
   open("place", `<h2>${c.e} ${esc(p.n || c.n)}</h2>${p.n && !p.x ? `<div class="mut">${c.n}</div>` : ""}
     ${p.s ? `<div class="chip" style="display:inline-block;margin:4px 0">${got ? "✅ Radinys surinktas" : "⭐ Prieik arčiau ir surink!"}</div>` : ""}
-    ${p.im ? `<img class="hero" src="/hike/data/img/${p.im}.jpg">${credit(p.im)}` : ""}<p>${esc(p.x || c.x)}</p>
+    ${p.im ? `<img class="hero" src="/hike/data/img/${p.im}.jpg">${credit(p.im)}` : ""}<p>${esc(p.x || c.x)}</p>${moreBtn(p)}
     <p class="mut">${[p.e && `Aukštis ${esc(p.e)} m`, g && `${km(Geo.dist([g.lon, g.lat], p.p))} nuo tavęs`, p.km != null && p.r < 150 && `ties ${String(p.km.toFixed(1)).replace(".", ",")} km`, p.h && `Darbo laikas: ${esc(p.h)}`].filter(Boolean).join(" · ")}</p>
     ${googleBtn(p.p)}`);
   goto(p.p, 15.5);
@@ -453,8 +460,8 @@ function nextFind() {
     const l = queue.splice(0).map((id) => places.pois.find((x) => x.id === id)).filter(Boolean);
     return popup(`<div class="star">🌟</div><h2 style="margin:6px 0">${l.length} nauji radiniai!</h2>${l.map((p) => `<button class="row" onclick="unpop();placeCard('${p.id}')"><span class="e">${places.cats[p.c].e}</span><b>${esc(p.n)}</b></button>`).join("")}<button class="big" onclick="unpop()">Valio!</button>`);
   }
-  const p = places.pois.find((x) => x.id === queue.shift()); if (!p) return nextFind();
-  popup(`<div class="star">🌟</div><h2 style="margin:6px 0">Radinys!<br>${places.cats[p.c].e} ${esc(p.n)}</h2>${p.im ? `<img class="hero" src="/hike/data/img/${p.im}.jpg">` : ""}<p>${esc(p.x)}</p><button class="big" onclick="unpop()">Valio!</button>`);
+  const id = queue.shift(), p = places.pois.find((x) => x.id === id); if (!p) return nextFind();
+  popup(`<div class="star">🌟</div><h2 style="margin:6px 0">Radinys!<br>${places.cats[p.c].e} ${esc(p.n)}</h2>${p.im ? `<img class="hero" src="/hike/data/img/${p.im}.jpg">` : ""}<p>${esc(p.x)}</p>${moreBtn(p)}<button class="big" onclick="unpop()">Valio!</button>`);
 }
 
 // ---------- updates
@@ -534,7 +541,7 @@ let pageV = "";
 fetch("/hike/files.json").then((r) => r.json()).then((f) => { const d = new Date(f.v * 1000); pageV = `${day(d)} ${String(d.getHours()).padStart(2, "0")}:${String(d.getMinutes()).padStart(2, "0")}`; }).catch(() => {});
 async function start() {
   const get = (f) => fetch("/hike/data/" + f).then((r) => (f.endsWith(".bin") ? r.arrayBuffer() : r.json()));
-  const [r, p, dm, db, nat] = await Promise.all([get("route.json"), get("places.json"), get("dem.json"), get("dem.bin"), get("nature.json").catch(() => nature)]);
+  const [r, p, dm, db, nat, mr] = await Promise.all([get("route.json"), get("places.json"), get("dem.json"), get("dem.bin"), get("nature.json").catch(() => nature), get("more.json").catch(() => more)]); more = mr;
   route = r; places = p; nature = nat; eleAt = Geo.heights(dm, new Int16Array(db));
   if (N) { info = J(N.info(), info); photos = J(N.photos(), []); nPhotos = info.photos; }
   else { others = Object.assign(others, store.get("others", {})); viewer = others.points.Z1 ? "Z1" : Object.keys(others.points)[0] || null; myRows = store.get("rows", []); }
