@@ -199,5 +199,9 @@ export const MIGRATIONS: ReadonlyArray<{ name: string; sql: string }> = [
   {
     "name": "20261229190000_dock_device",
     "sql": "-- Each device that fetches debug commands has a name; a command goes to exactly one (owner, 2026-12-29). See lib/dock/devices.ts.\nCREATE TABLE \"mappal_dock_device\" (\n    \"id\" TEXT NOT NULL,\n    \"name\" TEXT NOT NULL,\n    \"model\" TEXT NOT NULL,\n    \"build\" TEXT,\n    \"createdAt\" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,\n    \"seenAt\" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,\n    CONSTRAINT \"mappal_dock_device_pkey\" PRIMARY KEY (\"id\")\n);\nCREATE UNIQUE INDEX \"mappal_dock_device_name_key\" ON \"mappal_dock_device\"(\"name\");\n\n-- Hard rule: RLS on, no policies. The public Supabase API cannot read it; the server role bypasses RLS.\nALTER TABLE \"mappal_dock_device\" ENABLE ROW LEVEL SECURITY;\n\nALTER TABLE \"mappal_dock_debug\" ADD COLUMN \"target\" TEXT NOT NULL DEFAULT 'car';\n"
+  },
+  {
+    "name": "20261229210000_dock_parked",
+    "sql": "-- The car's last state when it was switched off (owner, 2026-12-29): one row per car, overwritten. See app/api/dock/parked.\nCREATE TABLE \"mappal_dock_parked\" (\n    \"device\" TEXT NOT NULL,\n    \"at\" TIMESTAMP(3) NOT NULL,\n    \"lat\" DOUBLE PRECISION,\n    \"lng\" DOUBLE PRECISION,\n    \"accuracyM\" DOUBLE PRECISION,\n    \"state\" JSONB NOT NULL,\n    \"updatedAt\" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,\n    CONSTRAINT \"mappal_dock_parked_pkey\" PRIMARY KEY (\"device\")\n);\n\n-- Hard rule: RLS on, no policies. The public Supabase API cannot read it; the server role bypasses RLS.\nALTER TABLE \"mappal_dock_parked\" ENABLE ROW LEVEL SECURITY;\n"
   }
 ];
