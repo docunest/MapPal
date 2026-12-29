@@ -243,7 +243,7 @@ export function simplifyRoute(line: LatLng[], endM = 6000): LatLng[] {
   return [...simplify(line.slice(0, cut + 1), 25), ...simplify(line.slice(cut), 3).slice(1)];
 }
 
-type OsrmRoute = { distance: number; duration: number; geometry: { coordinates: [number, number][] } };
+type OsrmRoute = { distance: number; duration: number; geometry: { coordinates: [number, number][] }; legs?: { annotation?: { distance?: number[]; speed?: number[] } }[] };
 
 /** The one most like Waze's: closest in length when that's within 15 %, else the router's own first choice. */
 export function likeWaze<T extends { distance: number }>(routes: T[], lengthM?: number): T | undefined {
@@ -261,7 +261,7 @@ export function likeWaze<T extends { distance: number }>(routes: T[], lengthM?: 
 export async function osrmRoute(from: LatLng, to: LatLng, fetchFn: typeof fetch = fetch, opts: { heading?: number; lengthM?: number } = {}) {
   const ask = async (heading?: number) => {
     const extra = (heading === undefined ? "" : `&bearings=${Math.round(heading) % 360},50;`) + (opts.lengthM ? "&alternatives=3" : "");
-    const u = `https://router.project-osrm.org/route/v1/driving/${from.lng},${from.lat};${to.lng},${to.lat}?overview=full&geometries=geojson${extra}`;
+    const u = `https://router.project-osrm.org/route/v1/driving/${from.lng},${from.lat};${to.lng},${to.lat}?overview=full&geometries=geojson&annotations=speed,distance${extra}`;
     const res = await fetchFn(u, { headers: { "User-Agent": UA }, signal: AbortSignal.timeout(15_000) });
     const j = (await res.json().catch(() => ({}))) as { code?: string; routes?: OsrmRoute[] };
     return { status: res.status, ok: res.ok, code: j.code, routes: j.routes ?? [] };
@@ -273,7 +273,56 @@ export async function osrmRoute(from: LatLng, to: LatLng, fetchFn: typeof fetch 
   const r = likeWaze(j.routes, opts.lengthM);
   if (!r) throw new Error(`no route (${j.code ?? "?"})`);
   const full = r.geometry.coordinates.map(([lng, lat]) => ({ lat, lng }));
-  return { distanceM: Math.round(r.distance), durationS: Math.round(r.duration), line: simplifyRoute(full) };
+  return { distanceM: Math.round(r.distance), durationS: Math.round(r.duration), line: simplifyRoute(full), speeds: roadSpeeds(r) };
+}
+
+/** Heights along the line, [km, m], at most 100 points (EU-DEM 25 m from OpenTopoData, else Open-Meteo). Null when neither answers: the route works without. */
+export async function heights(line: LatLng[], fetchFn: typeof fetch = fetch): Promise<[number, number][] | null> {
+  const cum = cumulative(line), total = cum[cum.length - 1] ?? 0;
+  if (total < 1000) return null;
+  const n = Math.min(100, Math.max(2, Math.ceil(total / 1000) + 1)), pts: { km: number; p: LatLng }[] = [];
+  for (let i = 0, k = 0; i < n; i++) {
+    const m = (total * i) / (n - 1);
+    while (k < cum.length - 2 && cum[k + 1] < m) k++;
+    const f = cum[k + 1] > cum[k] ? (m - cum[k]) / (cum[k + 1] - cum[k]) : 0, a = line[k], b = line[k + 1];
+    pts.push({ km: Number((m / 1000).toFixed(2)), p: { lat: a.lat + (b.lat - a.lat) * f, lng: a.lng + (b.lng - a.lng) * f } });
+  }
+  const la = pts.map((x) => x.p.lat.toFixed(4)), lo = pts.map((x) => x.p.lng.toFixed(4));
+  const asks: [string, (j: unknown) => number[] | undefined][] = [
+    [`https://api.opentopodata.org/v1/eudem25m?locations=${la.map((x, i) => `${x},${lo[i]}`).join("|")}`, (j) => (j as { results?: { elevation: number }[] }).results?.map((r) => r.elevation)],
+    [`https://api.open-meteo.com/v1/elevation?latitude=${la.join(",")}&longitude=${lo.join(",")}`, (j) => (j as { elevation?: number[] }).elevation],
+  ];
+  for (const [u, read] of asks) {
+    try {
+      const res = await fetchFn(u, { headers: { "User-Agent": UA }, signal: AbortSignal.timeout(5_000) });
+      const e = res.ok ? read(await res.json()) : undefined;
+      if (e?.length === n && e.every(Number.isFinite)) return pts.map((x, i) => [x.km, Math.round(e[i])]);
+    } catch {
+      // the next one, or none
+    }
+  }
+  return null;
+}
+
+/**
+ * How fast the router expects each stretch to go: [km, km/h] in driving order, stretches under 300 m joined to the one before.
+ * For Car home's "what does 80 or 90 cost me": cruising faster only saves time where the road allows it.
+ */
+export function roadSpeeds(r: Pick<OsrmRoute, "legs">): [number, number][] {
+  const out: { m: number; s: number; k: number }[] = [];
+  for (const leg of r.legs ?? []) {
+    const d = leg.annotation?.distance ?? [], v = leg.annotation?.speed ?? [];
+    for (let i = 0; i < d.length; i++) {
+      if (!(d[i] > 0) || !(v[i] > 0)) continue;
+      const k = Math.round((v[i] * 3.6) / 5), last = out[out.length - 1];
+      if (last && (last.k === k || last.m < 300)) {
+        last.m += d[i];
+        last.s += d[i] / v[i];
+        if (last.m < 300) last.k = Math.round(((last.m / last.s) * 3.6) / 5);
+      } else out.push({ m: d[i], s: d[i] / v[i], k });
+    }
+  }
+  return out.map((p) => [Number((p.m / 1000).toFixed(2)), Math.round((p.m / p.s) * 3.6)]);
 }
 
 async function overpass(q: string, fetchFn: typeof fetch): Promise<OsmEl[]> {
