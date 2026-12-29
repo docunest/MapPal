@@ -34,7 +34,7 @@ export async function savePhoto(p: { id: string; who: string; t: number; lon: nu
 }
 export async function photoBytes(id: string) { return (await prisma.hikePhoto.findUnique({ where: { id }, select: { jpeg: true } }))?.jpeg ?? null; }
 export async function photoCount() { return prisma.hikePhoto.count(); }
-export async function tableAnswers() { try { return { ok: true, points: await prisma.hikePoint.count() }; } catch { return { ok: false, points: 0 }; } }
+export async function tableAnswers() { try { await prisma.hikeRoute.count(); return { ok: true, points: await prisma.hikePoint.count() }; } catch { return { ok: false, points: 0 }; } }
 
 /** Removes one person with everything of theirs: only when somebody asks for it (test walks, a wrong name). */
 export async function forget(who: string) {
@@ -44,8 +44,10 @@ export async function forget(who: string) {
 
 /** The last sent route, for a day: { at, by, pts }. */
 export async function route() {
-  const r = await prisma.hikeRoute.findUnique({ where: { id: "family" } });
-  return r && Date.now() - r.sentAt.getTime() < 86_400_000 ? { at: r.sentAt.getTime(), by: r.sentBy, pts: r.pts } : null;
+  try {
+    const r = await prisma.hikeRoute.findUnique({ where: { id: "family" } });
+    return r && Date.now() - r.sentAt.getTime() < 86_400_000 ? { at: r.sentAt.getTime(), by: r.sentBy, pts: r.pts } : null;
+  } catch (err) { console.error("[hike] route", err); return null; }   // never at the cost of the sync: track, photos, remote control
 }
 export async function saveRoute(sentBy: string, pts: [number, number][] | null) {
   const data = { sentBy, sentAt: new Date(), pts: pts ?? Prisma.DbNull };
