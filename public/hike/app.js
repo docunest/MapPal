@@ -70,6 +70,9 @@ function style() {
   add("path", "paths", "line", "map", ["all", kind("path"), ["!", ["has", "d"]]], { "line-color": "#7c4a1e", "line-width": w(12, 0.8, 18, 4), "line-dasharray": [2.5, 1.5] });
   add("path-hard", "paths", "line", "map", ["all", kind("path"), ["has", "d"]], { "line-color": "#b3261e", "line-width": w(12, 0.8, 18, 4), "line-dasharray": [2.5, 1.5] });
   add("steps", "paths", "line", "map", kind("steps"), { "line-color": "#7c4a1e", "line-width": w(13, 1.5, 18, 7), "line-dasharray": [0.5, 0.4] });
+  // a drawn route is shown: the marked trail stays under it, pale grey, to compare
+  add("old-c", "always", "line", "old", null, { "line-color": "#fff", "line-width": w(11, 3.4, 18, 11), "line-opacity": 0.7 }, { "line-join": "round", "line-cap": "round" });
+  add("old", "always", "line", "old", null, { "line-color": "#8f9892", "line-width": w(11, 2, 18, 6), "line-opacity": 0.75 }, { "line-join": "round", "line-cap": "round" });
   add("plan-c", "always", "line", "route", null, { "line-color": "#fff", "line-width": w(11, 4, 18, 13), "line-opacity": 0.9 }, { "line-join": "round", "line-cap": "round" });
   add("plan", "always", "line", "route", null, { "line-color": ["get", "c"], "line-width": w(11, 2.4, 18, 8) }, { "line-join": "round", "line-cap": "round" });
   add("other-l", "always", "line", "others", null, { "line-color": "#0f7a8a", "line-width": w(11, 2, 18, 6) }, { "line-join": "round" });
@@ -97,7 +100,7 @@ function style() {
   return {
     version: 8, glyphs: O + "/hike/fonts/{fontstack}/{range}.pbf",
     sources: { topo: src(tiles.topo, 17, ign), sat: src(tiles.sat, 18, ign), osm: src(tiles.osm, 18, osm), dem, dem3: { ...dem },
-      map: { ...gj(osm), tolerance: 0.3 }, contours: gj(ign), route: gj(), way: gj(), walk: gj(), tail: gj(), others: gj(), back: gj(), found: gj(), places: gj(), seen: gj("iNaturalist") },
+      map: { ...gj(osm), tolerance: 0.3 }, contours: gj(ign), route: gj(), old: gj(), way: gj(), walk: gj(), tail: gj(), others: gj(), back: gj(), found: gj(), places: gj(), seen: gj("iNaturalist") },
     layers: L,
   };
 }
@@ -649,6 +652,7 @@ async function start() {
   map.addLayer({ id: "race", type: "line", source: "race", layout: { "line-join": "round", "line-cap": "round" }, paint: { "line-color": ["case", ["==", ["get", "v"], 1], "#ffc400", "#9aa6b5"], "line-width": w(11, 7, 18, 22) } }, "walk-c");
   map.getSource("way").setData(FC([line(ls.map((q) => [q[0], q[1]]))]));   // whole, for the arrows along it
   map.getSource("route").setData(FC(heightLine(ls)));
+  if (route.mine) map.getSource("old").setData(FC([line(planned.pts.map((q) => [q[0], q[1]]))]));
   for (const f of ["map", "contours"]) map.getSource(f).setData(O + `/hike/data/${f}.json`);
   const byId = Object.fromEntries(nature.items.map((s) => [s.id, s]));
   map.getSource("seen").setData(FC(places.seen.filter((s) => byId[s[0]]).map((s) => { const i = "n-" + byId[s[0]].e; icon(i, byId[s[0]].e, "#1c8a4b", "#e6f6e9"); return pt([s[1], s[2]], { id: s[0], i }); })));
