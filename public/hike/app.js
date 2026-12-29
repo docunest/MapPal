@@ -153,11 +153,13 @@ function shownPoints() {
 }
 /** Coloured by height, purple (low) to red (high), on the trail's own scale: the plan with a white edge, what he walked thicker with a dark one. */
 const heightLine = (pts) => Geo.heightLines(pts, route.min, route.max).map((x) => line(x.pts, { c: x.c }));
+let walkAt = 0, othersDrawn = null;
 function drawTracks() {
+  walkAt = Date.now();
   map.getSource("walk").setData(FC(Geo.segments(shownPoints()).filter((s) => s.length > 1).map((s) => heightLine(Geo.trackProfile(s, eleAt).pts.map((p) => [p[2], p[3], p[1]]))).flat()));
   const o = []; const today = day(Date.now());
   for (const [k, ps] of Object.entries(others.points)) if (k !== viewer && k !== (info.who || who)) for (const s of Geo.segments(ps.filter((p) => day(p[0]) === today))) if (s.length > 1) o.push(line(s.map((p) => [p[1], p[2]])));
-  map.getSource("others").setData(FC(o));
+  const k = JSON.stringify(o); if (k !== othersDrawn) { othersDrawn = k; map.getSource("others").setData(FC(o)); }   // every rebuilt line costs the Z1 a lot
 }
 const whoMarks = {};
 function drawPeople() {
@@ -239,7 +241,7 @@ function raceAsk() {
 
 // ---------- me
 let meMark, located = false;
-let backAt = "", tailTo = "";
+let backAt = "", tailTo = "", tailAt = 0;
 function drawMe() {
   const g = info.gps; if (!g || !map) return;
   if (N && !located) { located = true; if (Geo.onRoute(route.pts, [g.lon, g.lat]).off < 3000) { follow = true; map.jumpTo({ zoom: Math.max(map.getZoom(), 15.5) }); sideState(); } }
@@ -250,7 +252,9 @@ function drawMe() {
   // moving the map costs the most battery: only when he has really moved or turned
   if (follow && !scrub) {
     const c = map.getCenter(), b = turn && info.heading != null ? info.heading : null, dB = b == null ? 0 : Math.abs(((b - map.getBearing() + 540) % 360) - 180);
-    if (Geo.dist([c.lng, c.lat], [g.lon, g.lat]) > 3 || dB > 8) map.easeTo({ center: [g.lon, g.lat], ...(b != null ? { bearing: b } : {}), duration: 500 });
+    const to = { center: [g.lon, g.lat], ...(b != null ? { bearing: b } : {}) }, off = map.project(to.center), mid = map.project(c);
+    // the Z1 (2013) draws one picture per step instead of gliding: a glide is some 30 full pictures
+    if (N ? Math.hypot(off.x - mid.x, off.y - mid.y) > 24 || dB > 15 : Geo.dist([c.lng, c.lat], to.center) > 3 || dB > 8) N ? map.jumpTo(to) : map.easeTo({ ...to, duration: 500 });
   }
   const r = Geo.onRoute(route.pts, [g.lon, g.lat], hint);
   if (r.off < 60) { hint = r.m; wasOnRoute = true; }
@@ -261,12 +265,12 @@ function drawMe() {
   if (way !== backAt) { backAt = way; map.getSource("back").setData(FC(lost ? [line([[g.lon, g.lat], r.p])] : [])); }
   info.route = r;
   // the line always reaches the dot, also while the fixes are too rough to be saved
-  const l = N && info.recording && !info.rest && myTrack.at(-1), d = l ? Geo.dist([l[1], l[2]], [g.lon, g.lat]) : 0, on = d > 3 && d < 300 && g.acc < 100 && Date.now() - l[0] < 6e5, to = on ? [l[0], g.lon, g.lat].join() : "";
-  if (to !== tailTo) { tailTo = to; const z = eleAt(g.lon, g.lat) ?? route.min; map.getSource("tail").setData(FC(on ? heightLine([[l[1], l[2], z], [g.lon, g.lat, z]]) : [])); }
+  const l = N && info.recording && !info.rest && myTrack.at(-1), d = l ? Geo.dist([l[1], l[2]], [g.lon, g.lat]) : 0, on = d > 20 && d < 300 && g.acc < 100 && Date.now() - l[0] < 6e5, to = on ? [l[0], g.lon, g.lat].join() : "";
+  if (to !== tailTo && (!to || Date.now() - tailAt > 5000)) { tailAt = Date.now(); tailTo = to; const z = eleAt(g.lon, g.lat) ?? route.min; map.getSource("tail").setData(FC(on ? heightLine([[l[1], l[2], z], [g.lon, g.lat, z]]) : [])); }
 }
 /** What is walked and left today, worked out again only when the track has grown. */
-let cov = null, covN = -1;
-const covNow = () => { if (covN !== myTrack.length) { covN = myTrack.length; const t = day(Date.now()); cov = Geo.covered(route.pts, myTrack.filter((p) => day(p[0]) === t && p[0] >= (route.mine ? route.from : 0))); } return cov; };
+let cov = null, covN = -1, covAt = 0;
+const covNow = () => { if (!cov || covN > myTrack.length || (covN !== myTrack.length && Date.now() - covAt > 15000)) { covAt = Date.now(); covN = myTrack.length; const t = day(Date.now()); cov = Geo.covered(route.pts, myTrack.filter((p) => day(p[0]) === t && p[0] >= (route.mine ? route.from : 0))); } return cov; };
 function chips() {
   const c = [], g = info.gps, fresh = g && Date.now() - g.t < 60000;
   if (N) {
@@ -577,16 +581,17 @@ function routeNews() {
 
 // ---------- updates
 function sideState() { $("#bMe").classList.toggle("on", follow); $("#bMe").textContent = follow && turn ? "🧭" : "🎯"; $("#b3d").classList.toggle("on", three); }
-let findsAt = "", nPhotos = -1, othersAt = "", othersWas = "";
+let walkNew = false, findsAt = "", nPhotos = -1, othersAt = "", othersWas = "";
 function tickNative() {
   info = { ...J(N.info(), info), route: info.route };
   const last = myTrack.length ? myTrack.at(-1)[0] : 0, add = J(N.track(last), []);
-  if (add.length) { myTrack.push(...add); drawTracks(); if (sheetNow === "profile" && profTab === "walk" && !scrub) profileSheet(); }
+  if (add.length) { myTrack.push(...add); walkNew = true; if (sheetNow === "profile" && profTab === "walk" && !scrub) profileSheet(); }
   if (info.photos !== nPhotos) { nPhotos = info.photos; photos = J(N.photos(), []); drawPhotos(); }
   if (info.finds !== findsAt) { findsAt = info.finds; myRows = J(N.finds(), []); setFinds(); }
   if (info.othersAt !== othersAt) { othersAt = info.othersAt; others = Object.assign({ people: [], points: {}, photos: [], finds: {} }, J(N.others(), {})); drawPeople();
     const now = JSON.stringify([others.points, others.finds, others.photos]); if (now !== othersWas) { othersWas = now; drawFound(); drawTracks(); drawPhotos(); }   // a sync with nothing new redraws nothing
   }
+  if (walkNew && Date.now() - walkAt > 10000) { walkNew = false; drawTracks(); }
   drawMe(); chips(); raceTick();
   takeRoute();
   if (info.newPage && !draw && !sheetNow && $("#pop").hidden) N.reload();   // a newer page has arrived over Wi-Fi
@@ -661,7 +666,7 @@ async function start() {
   else { others = Object.assign(others, store.get("others", {})); viewer = others.points.Z1 ? "Z1" : Object.keys(others.points)[0] || null; myRows = store.get("rows", []); }
   const ls = route.pts, bb = ls.reduce((b, q) => [Math.min(b[0], q[0]), Math.min(b[1], q[1]), Math.max(b[2], q[0]), Math.max(b[3], q[1])], [9e9, 9e9, -9e9, -9e9]);
   const fit = { padding: { top: 90, bottom: 120, left: 30, right: 70 } };
-  map = new maplibregl.Map({ container: "map", style: style(), bounds: bb, fitBoundsOptions: fit, minZoom: 5, maxZoom: 19, maxPitch: 70, attributionControl: { compact: true }, fadeDuration: 0, ...(N ? { pixelRatio: Math.min(2, devicePixelRatio), maxTileCacheSize: 60 } : {}), localIdeographFontFamily: false });
+  map = new maplibregl.Map({ container: "map", style: style(), bounds: bb, fitBoundsOptions: fit, minZoom: 5, maxZoom: 19, maxPitch: 70, attributionControl: { compact: true }, fadeDuration: 0, ...(N ? { pixelRatio: Math.min(1.5, devicePixelRatio), maxTileCacheSize: 60 } : {}), localIdeographFontFamily: false });
   window._map = map; map.touchZoomRotate.enableRotation();
   if (N) {   // the phone may take the picture memory away while the screen is off: if the map doesn't get it back, start the page again
     const gone = () => map.getCanvas().getContext("webgl2")?.isContextLost();
