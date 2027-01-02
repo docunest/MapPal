@@ -1,6 +1,7 @@
 // All reads and writes of the reading_* tables.
 import { prisma } from "@/lib/db";
 import type { AttemptInput, SummaryRow } from "../domain/attempt";
+import type { TrendRow } from "../domain/trends";
 
 export async function insertAttempts(rows: AttemptInput[]): Promise<number> {
   if (rows.length === 0) return 0;
@@ -35,6 +36,15 @@ export async function attemptsSince(since: Date, level: number | null): Promise<
   return rows;
 }
 
+/** Rows for the trend report; the tablet's own answer time (clientAt) wins, since answers can arrive late. */
+export async function trendRowsSince(since: Date): Promise<TrendRow[]> {
+  const rows = await prisma.readingAttempt.findMany({
+    where: { createdAt: { gte: since } },
+    select: { item: true, level: true, correct: true, firstTry: true, hintUsed: true, responseMs: true, clientAt: true, createdAt: true },
+    take: 200000,
+  });
+  return rows.map(({ clientAt, createdAt, ...r }) => ({ ...r, at: clientAt && clientAt <= createdAt ? clientAt : createdAt }));
+}
 
 /** For the health check: do the tables answer, and how much content is there (counts only, no data)? */
 export async function tableAnswers(): Promise<{ ok: boolean; items: number; media: number }> {

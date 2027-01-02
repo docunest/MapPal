@@ -34,3 +34,9 @@ The table comes from the migrations in `prisma/migrations/` on deploy (`prisma m
 
 `GET /api/reading/health` returns `{"ok":true,"db":true,…}`. Tests:
 `node --import tsx --test domains/reading/test/domain.test.ts`.
+
+## Progress report (agent connector)
+
+`reading_report` (MapPal connector, `days` default 90): totals, week by week, per level with the first third of
+its rounds against the last third (progress or regress), time of day and weekday (Europe/Madrid), accuracy inside
+a session (fatigue), weakest items, items learned and slipped. Rounds are first tries only.

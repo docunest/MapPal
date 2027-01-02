@@ -3,7 +3,7 @@
 export { api, jsonBody, preflight, BadRequest } from "./infrastructure/http";
 export { health } from "./application/health";
 export { recordAttempts } from "./application/recordAttempts";
-export { getSummary } from "./application/summary";
+export { getSummary, readingReport } from "./application/summary";
 export {
   listForParent, itemDetail, patchItem, addItem, searchPhotos, uploadPhoto, uploadRecording, generateMissing, content, media,
 } from "./application/manage";
