@@ -29,8 +29,10 @@ export const cleanApp = (v: unknown) => (v === "tablet" || v === "web" ? v : "un
 // ---------------------------------------------------------------- learning plan
 export type Focus = { game: string; mode?: string; mult: number; note?: string };
 export type Cfg = { playSec?: number; learnSec?: number; perSun?: number; dayMax?: number; start?: number; enforce?: boolean;
-  /** Rest (cooldown): bad apples of the last 5 questions, minutes that game rests, minutes of learning in one go, minutes all learning rests. */
-  restBad?: number; restMin?: number; restLongMin?: number; restAllMin?: number };
+  /** Rest (cooldown): bad apples of the last 5 questions, minutes that game rests, minutes all learning rests. */
+  restBad?: number; restMin?: number; restAllMin?: number;
+  /** The moon: learning minutes in one go, seconds back per first-try answer, most minutes in all. */
+  learnMin?: number; bonusSec?: number; learnMaxMin?: number };
 export type Plan = { focus: Focus[]; note?: string; cfg?: Cfg };
 
 const num = (v: unknown, lo: number, hi: number) => (typeof v === "number" && isFinite(v) ? Math.min(hi, Math.max(lo, v)) : undefined);
@@ -59,7 +61,8 @@ export function parsePlan(raw: unknown): Plan | string {
     set("playSec", num(c.playSec, 30, 1800)); set("learnSec", num(c.learnSec, 30, 1800)); set("perSun", num(c.perSun, 2, 40));
     set("dayMax", num(c.dayMax, 0, 100)); set("start", num(c.start, 0, 50));
     set("restBad", num(c.restBad, 2, 5)); set("restMin", num(c.restMin, 1, 120));
-    set("restLongMin", num(c.restLongMin, 5, 120)); set("restAllMin", num(c.restAllMin, 0, 240));
+    set("restAllMin", num(c.restAllMin, 0, 240));
+    set("learnMin", num(c.learnMin, 2, 120)); set("bonusSec", num(c.bonusSec, 0, 120)); set("learnMaxMin", num(c.learnMaxMin, 2, 180));
     if (typeof c.enforce === "boolean") cfg.enforce = c.enforce;
     if (Object.keys(cfg).length) plan.cfg = cfg;
   }

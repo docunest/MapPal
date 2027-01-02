@@ -51,7 +51,7 @@ test("summarize flags fast guessing", () => {
 });
 
 test("parsePlan keeps the rest (cooldown) settings in range", () => {
-  const p = parsePlan({ focus: [], cfg: { restBad: 9, restMin: 0, restLongMin: 30, restAllMin: 0 } });
+  const p = parsePlan({ focus: [], cfg: { restBad: 9, restMin: 0, restAllMin: 0, learnMin: 10, bonusSec: 500, learnMaxMin: 1 } });
   assert.equal(typeof p, "object");
-  if (typeof p === "object") assert.deepEqual(p.cfg, { restBad: 5, restMin: 1, restLongMin: 30, restAllMin: 0 });
+  if (typeof p === "object") assert.deepEqual(p.cfg, { restBad: 5, restMin: 1, restAllMin: 0, learnMin: 10, bonusSec: 120, learnMaxMin: 2 });
 });
