@@ -49,3 +49,9 @@ test("summarize flags fast guessing", () => {
   }
   assert.equal(summarize(rows)[0].verdict, "guessing");
 });
+
+test("parsePlan keeps the rest (cooldown) settings in range", () => {
+  const p = parsePlan({ focus: [], cfg: { restBad: 9, restMin: 0, restLongMin: 30, restAllMin: 0 } });
+  assert.equal(typeof p, "object");
+  if (typeof p === "object") assert.deepEqual(p.cfg, { restBad: 5, restMin: 1, restLongMin: 30, restAllMin: 0 });
+});
